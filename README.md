@@ -1,8 +1,8 @@
 # Electro Wizards Arena
 
-[Live arena](https://earena.web.app/) · [Spelguide och förslag på nya kort och spel](project/docs/spelideer.md) · [Gränssnitt och teman](project/docs/design.md)
+[Live arena](https://game.adammichelin.dev/) · [Spelguide och förslag på nya kort och spel](project/docs/spelideer.md) · [Gränssnitt och teman](project/docs/design.md)
 
-The arena uses React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Everyone joins from their own phone. Classic Duel, Afterski Arena and Can Cup support 2–10 players. [Gissa gänget](https://earena.web.app/?spel=gissa) supports 2–30 players, playing individually or in 2–6 teams.
+The arena uses React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Everyone joins from their own phone. Classic Duel, Afterski Arena and Can Cup support 2–10 players. [Gissa gänget](https://game.adammichelin.dev/?spel=gissa) supports 2–30 players, playing individually or in 2–6 teams.
 
 ## Local development
 

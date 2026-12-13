@@ -21,3 +21,11 @@ export function invitePath(code: string, inviteId?: string | null) {
   if (inviteId) params.set('r', inviteId);
   return '/?' + params;
 }
+
+// Keep existing sessions on their original host. Only shared invitations change domains.
+export function inviteUrl(origin: string, code: string, inviteId?: string | null) {
+  const publicOrigin = origin === 'https://earena.web.app' || origin === 'https://earena.firebaseapp.com'
+    ? 'https://game.adammichelin.dev'
+    : origin;
+  return publicOrigin + invitePath(code, inviteId);
+}

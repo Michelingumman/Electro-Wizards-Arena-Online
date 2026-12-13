@@ -1,4 +1,16 @@
 import { expect, test } from '@playwright/test';
+import { inviteUrl } from '../src/utils/party';
+
+test('Live invitations use the public domain while development and preview rooms keep their origin', () => {
+  const live = 'https://game.adammichelin.dev';
+  for (const origin of [live, 'https://earena.web.app', 'https://earena.firebaseapp.com']) {
+    expect(inviteUrl(origin, '07', 'abc+123')).toBe(live + '/?kod=07&r=abc%2B123');
+    expect(inviteUrl(origin, '00123')).toBe(live + '/?kod=00123');
+  }
+  for (const origin of ['http://localhost:5173', 'https://earena--preview-123.web.app']) {
+    expect(inviteUrl(origin, '07')).toBe(origin + '/?kod=07');
+  }
+});
 
 test('Small phone – switch rooms in place, keep nickname and respect reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
