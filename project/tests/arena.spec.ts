@@ -178,6 +178,26 @@ test('Afterski – ending on time card, custom limit', async ({ page, browser })
   await guest.close();
 });
 
+test('Can Cup – shielded hit after refresh spends water once and preserves the can', async ({ page, browser }) => {
+  const { guest, start, state } = await room(page, browser, 'Can Cup');
+  await start('cc-water-break', 'cc-take-a-sip');
+  await button(page, /Vattenpaus/).click();
+  await button(page, 'Spela kort').click();
+  await expect(guest.getByRole('status')).toHaveText('Din tur');
+  await page.reload();
+  await expect(page.getByText(/10 kvar · 2 vatten/)).toBeVisible();
+  await button(guest, /Ta en Klunk/).click();
+  await button(guest, 'Välj mål').click();
+  await button(guest, /Mira/).click();
+  await expect(page.getByRole('status')).toHaveText('Bekräfta först');
+  await button(page, /^Bekräfta · −1 vatten$/).click();
+  await expect(page.getByRole('status')).toHaveText('Din tur');
+  await expect(page.getByText(/10 kvar · 1 vatten/)).toBeVisible();
+  await expect(button(guest, /Mira 10 0 tomma · Vatten 1/)).toBeVisible();
+  expect((await state()).players[0].canCup).toMatchObject({ waterSips: 1, sipsLeft: 10 });
+  await guest.close();
+});
+
 test('Can Cup – custom capacity, confirmed hit and loss', async ({ page, browser }) => {
   const { guest, start, state } = await room(page, browser, 'Can Cup');
   await button(page, 'Inställningar').click();
@@ -239,6 +259,8 @@ test('Can Cup – locked hand passes once, temporary protection expires', async 
   await button(page, /Toapaus/).click();
   await button(page, 'Spela kort').click();
   await button(guest, /Byt hand och passa/).click();
+  await expect(page.getByRole('status')).toHaveText('Bekräfta först');
+  await button(page, /^Bekräfta · 1 klunk$/).click();
   await expect(page.getByRole('status')).toHaveText('Din tur');
   const party = await state();
   expect(party.players[0].effects).toBeUndefined();
@@ -280,9 +302,15 @@ test('Can Cup – synchronized reaction duel and single penalty', async ({ page,
   await expect(button(page, 'Tid registrerad')).toBeVisible();
   await button(guest, 'TRYCK NU').click();
   await button(page, 'Fortsätt').click();
-  await expect(guest.getByRole('status')).toHaveText('Din tur');
+  await expect(guest.getByText('Utmaning pågår')).toHaveCount(0);
   const party = await state();
+  expect(party.currentTurn).toBe(party.players[1].id);
   expect(Object.values(party.pendingCanCupSips ?? {}).reduce((sum, item) => sum + item.totalSips, 0)).toBe(6);
+  if (party.pendingCanCupSips?.[party.currentTurn]) {
+    await expect(guest.getByRole('status')).toHaveText('Bekräfta först');
+    await button(guest, /Bekräfta · 4 klunkar/).click();
+  }
+  await expect(guest.getByRole('status')).toHaveText('Din tur');
   await guest.close();
 });
 

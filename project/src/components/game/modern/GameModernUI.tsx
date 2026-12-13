@@ -110,6 +110,7 @@ export function GameModernUI({
     const label = pendingChallenge ? 'Utmaning pågår'
         : responder ? responder.id === currentPlayer.id ? 'Välj vem du passar till' : responder.name + ' passar vidare'
         : choosing ? choosing.name + ' väljer kort'
+        : pending && isCurrentTurn ? 'Bekräfta först'
         : selectedCard ? 'Välj mål'
         : isCurrentTurn ? 'Din tur' : activeName + ' spelar';
     const cardReason = (card: Card) => isCanCup ? blockedCupCard(card, currentPlayer, party) : '';
@@ -162,7 +163,9 @@ export function GameModernUI({
             {pending && !blocked && onResolvePendingCanCupSips &&
               <div className="deal-in mx-auto w-full max-w-sm px-3">
                 <button className="arena-primary" onClick={onResolvePendingCanCupSips}>
-                  Bekräfta · {pending.beerSipsToConsume} klunkar{pending.waterSipsToConsume > 0 && ' + ' + pending.waterSipsToConsume + ' vatten'}
+                  Bekräfta
+                  {pending.beerSipsToConsume > 0 && ' · ' + pending.beerSipsToConsume + (pending.beerSipsToConsume === 1 ? ' klunk' : ' klunkar')}
+                  {pending.waterSipsToConsume > 0 && ' · −' + pending.waterSipsToConsume + ' vatten'}
                 </button>
               </div>}
             {!blocked && stuck && <button className="arena-primary" onClick={onRefreshHand}>Alla kort låsta · Byt hand och passa</button>}
