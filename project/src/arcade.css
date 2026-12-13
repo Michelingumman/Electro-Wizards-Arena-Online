@@ -68,6 +68,59 @@
 .game-nav h1, .turn-status, .display-text { font-family:var(--display); font-weight:400; letter-spacing:.012em; }
 .game-nav h1 { font-size:29px; padding:0; }
 .game-nav .pixel { width:28px; }
+.game-nav .game-gear {
+  color: var(--paper);
+  border-radius: 4px;
+}
+.game-gear:hover, .game-gear:focus-visible, .game-gear[aria-expanded=true] { color:var(--mode); }
+.game-gear:active svg { transform:rotate(30deg); }
+.device-settings {
+  padding-inline:14px;
+  background:#121026b3;
+  border:1px solid #ffffff24;
+  border-radius:5px;
+}
+.device-settings button, .room-leave {
+  display:flex;
+  align-items:center;
+  min-height:52px;
+  gap:12px;
+  width:100%;
+  font-size:15px;
+  font-weight:750;
+}
+.device-settings button + button { border-top:1px solid #ffffff20; }
+.device-settings button svg { color:#bdb9cf; }
+.device-settings button[aria-checked=true] svg { color:var(--mode); }
+.device-settings button span {
+  margin-left:auto;
+  padding:3px;
+  width:42px;
+  background:#48435e;
+  box-shadow:inset 0 2px #100f2070;
+  border-radius:4px;
+}
+.device-settings button span::after {
+  content:'';
+  display:block;
+  width:16px;
+  height:16px;
+  border-radius:2px;
+  background:#fff8e6;
+  box-shadow:0 2px #100d2777;
+}
+.device-settings button[aria-checked=true] span { background:var(--mode); }
+.device-settings button[aria-checked=true] span::after { transform:translateX(20px); background:#17142e; }
+.room-leave {
+  justify-content:center;
+  color:#ffa49c;
+  border-top:1px solid #ffffff24;
+  margin-bottom:-8px;
+}
+.room-leave:active { background:#ff767616; }
+@media (prefers-reduced-motion:no-preference) {
+  .device-settings button span::after, .game-gear svg { transition:transform .14s ease; }
+}
 .turn-status, .classic-board .turn-status { font-size:clamp(20px,5vw,25px); line-height:1; }
 .eyebrow { letter-spacing:.09em; font-weight:800; }
 .arena-dialog, .challenge-panel { background:linear-gradient(145deg,var(--surface),#15122b); border:2px solid var(--mode); border-radius:5px; box-shadow:0 0 0 4px #0e0b21, 0 8px #080714; }

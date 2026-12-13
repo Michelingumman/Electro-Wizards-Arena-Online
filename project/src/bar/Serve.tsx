@@ -2,19 +2,17 @@ import { useState, useRef, useEffect } from 'react';
 import { Button } from '../components/ui/Button';
 import { Pixel } from '../components/ui/Pixel';
 import type { Party } from '../types/game';
-import { kind, target, type Bar } from './engine';
+import { DESCRIBE_SECONDS, kind, target, type Bar } from './engine';
 import { type SendAction } from './room';
 import { type Power, cards } from './cards';
-import { bank, difficulty, topics } from './bank';
+import { bank } from './bank';
 import { who, howMany, challenges } from './social';
 
 export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: number; send: SendAction }) {
-  const [topic, setTopic] = useState<number>();
   const [choice, choose] = useState<number>();
   const [custom, setCustom] = useState('');
   const [writing, write] = useState(false);
   const [lines, setLines] = useState(['', '', '']);
-  const [traps, setTraps] = useState<number[]>([]);
   const [card, select] = useState<Power>();
   const [solo, setSolo] = useState<string>();
   const hand = useRef<HTMLDivElement>(null);
@@ -33,20 +31,16 @@ export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: 
     };
   }, []);
   const t = b.teams[i],
-    k = kind(b),
-    menu = t.menu.find((m) => m.topic === topic);
+    k = kind(b);
   const rival = party.seating!.teams[target(b, i)];
   const story = k === 'lie' && writing;
   const personal = k === 'who' || k === 'count';
   const allowed = story
     ? lines.every((v) => v.trim())
-    : k === 'common' ||
-      (choice !== undefined && (k !== 'active' || traps.length === 2)) ||
-      (personal && writing && !!custom.trim());
+    : k === 'common' || choice !== undefined || (personal && writing && !!custom.trim());
   const pick = (v: number) => {
     choose(v);
     setCustom('');
-    setTraps([]);
     write(false);
   };
   const toggle = () => {
@@ -59,18 +53,17 @@ export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: 
       type: 'serve',
       choice,
       custom: custom.trim(),
-      card,
+      card: card && cards[card][1] !== 'counter' ? card : undefined,
       solo,
       stories: story ? lines : undefined,
-      traps,
     });
   return (
     <>
-      {k === 'lie' && (
+      {k === 'lie' && choice === undefined && (
         <>
-          <p>Skriv två sanningar och en lögn om er bar. Missar rivalen lögnen får ni 1 poäng extra.</p>
+          <p>Lura dem med en drinkfråga eller två sanningar och en lögn. +1 klunk om de går på lögnen.</p>
           <button className="bar-link" onClick={toggle}>
-            {writing ? 'Ta en quizfråga i stället' : 'Skriv tre påståenden'}
+            {writing ? 'Visa förslag' : 'Skriv tre påståenden'}
           </button>
           {story &&
             lines.map((v, n) => (
@@ -88,63 +81,49 @@ export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: 
       )}
       {t.menu.length > 0 && !story && (
         <>
-          {!menu ? (
-            <>
-              <small>Välj kategori</small>
-              <div className="bar-list">
-                {t.menu.map((m) => (
-                  <button key={m.topic} onClick={() => setTopic(m.topic)}>
-                    {topics[m.topic]} <span>{difficulty[bank[m.items[0]].level]}</span>
-                  </button>
-                ))}
-              </div>
-            </>
+          {k === 'quiz' && choice === undefined && <p>Välj en fråga att sätta dit dem med.</p>}
+          {choice === undefined ? (
+            <div className="bar-list">
+              {t.menu.map((n) => (
+                <button key={n} aria-pressed={choice === n} onClick={() => pick(n)}>
+                  {bank[n].text}
+                </button>
+              ))}
+            </div>
           ) : (
             <>
-              <button
-                className="bar-link"
-                onClick={() => {
-                  setTopic(undefined);
-                  choose(undefined);
-                  setCustom('');
-                }}
-              >
-                ‹ Byt kategori · {topics[menu.topic]}
-              </button>
-              <div className="bar-list">
-                {menu.items.map((n) => (
-                  <button key={n} aria-pressed={choice === n} onClick={() => pick(n)}>
-                    {bank[n].text}
-                  </button>
-                ))}
+              <p>{bank[choice].text}</p>
+              <div className="bar-row">
+                <span>
+                  Facit · <b>{bank[choice].right}</b>
+                </span>
+                <button
+                  className="bar-link"
+                  onClick={() => {
+                    choose(undefined);
+                    setCustom('');
+                  }}
+                >
+                  Byt fråga
+                </button>
               </div>
-              {choice !== undefined && (
-                <>
-                  <p>
-                    Facit · <b>{bank[choice].right}</b>
-                  </p>
-                  <label>
-                    Egen bluff · +1 om den går hem
-                    <input
-                      maxLength={40}
-                      className="bar-text"
-                      value={custom}
-                      placeholder="Valfritt, ett felaktigt svar"
-                      onChange={(e) => setCustom(e.target.value)}
-                    />
-                  </label>
-                </>
-              )}
+              <label>
+                Lägg in ett bluffsvar · +1 klunk
+                <input
+                  maxLength={40}
+                  className="bar-text"
+                  value={custom}
+                  placeholder="Hitta på ett falskt svar"
+                  onChange={(e) => setCustom(e.target.value)}
+                />
+              </label>
             </>
           )}
         </>
       )}
       {personal && (
         <>
-          <p>
-            {k === 'who' ? 'Välj vem-fråga.' : 'Välj en ja- eller nej-fråga.'} Ni röstar först. Rivalen gissar
-            resultatet.
-          </p>
+          <p>Välj en fråga om er. Ni röstar, rivalen gissar.</p>
           {!writing && (
             <div className="bar-list">
               {t.offers.map((n) => (
@@ -173,9 +152,7 @@ export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: 
       {(writing || custom) && <p className="bar-note">Rumsdata kan läsas av andra. Skriv inget känsligt.</p>}
       {k === 'active' && (
         <>
-          <p>
-            Deras kapten ska beskriva ett ord på 20 sekunder. Välj ord och två extra ord de måste undvika.
-          </p>
+          <p>Välj ordet deras kapten ska beskriva på {DESCRIBE_SECONDS} sekunder.</p>
           <div className="bar-list">
             {t.offers.map((n) => (
               <button key={n} onClick={() => pick(n)} aria-pressed={choice === n}>
@@ -183,52 +160,26 @@ export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: 
               </button>
             ))}
           </div>
-          {choice !== undefined && (
-            <>
-              <small>Redan förbjudna · {challenges[choice].words.slice(0, 3).join(', ')}</small>
-              <div className="bar-grid">
-                {challenges[choice].words.map(
-                  (word, j) =>
-                    j >= 3 && (
-                      <button
-                        key={j}
-                        aria-pressed={traps.includes(j)}
-                        onClick={() =>
-                          setTraps(traps.includes(j) ? traps.filter((n) => n !== j) : [...traps.slice(-1), j])
-                        }
-                      >
-                        {word}
-                      </button>
-                    ),
-                )}
-              </div>
-            </>
-          )}
         </>
       )}
       {allowed && b.hand.length > 0 && (
         <div className="bar-hand" ref={hand}>
-          <small>Välj ett kort · valfritt</small>
+          <small>Spela ett kort eller kör direkt</small>
           {card && cards[card][1] === 'attack' && <small>Mot {rival.name}</small>}
           <div>
-            {b.hand.map((c, index) => (
+            {b.hand.slice(0, 2).map((c, index) => (
               <button
                 key={c}
                 aria-pressed={c === card}
                 onClick={() => select(card === c ? undefined : c)}
                 data-kind={cards[c][1]}
               >
-                <Pixel name={(['flame', 'magic', 'shield'] as const)[index]} />
+                <Pixel name={(['flame', 'magic'] as const)[index]} />
                 {cards[c][0]}
               </button>
             ))}
           </div>
-          {card && (
-            <p>
-              {cards[card][2]}{' '}
-              {cards[card][1] === 'counter' && 'Vid attack · ' + t.shields + ' av 2 försvar kvar.'}
-            </p>
-          )}
+          {card && <p>{cards[card][2]}</p>}
           {card === 'solo' && (
             <select value={solo ?? ''} aria-label="Välj rival" onChange={(e) => setSolo(e.target.value)}>
               <option value="">Välj rival</option>
@@ -239,20 +190,7 @@ export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: 
               ))}
             </select>
           )}
-          <Button
-            disabled={card === 'solo' && !solo}
-            onClick={() =>
-              send({
-                type: 'serve',
-                choice,
-                custom: custom.trim(),
-                card: card && cards[card][1] !== 'counter' ? card : undefined,
-                solo,
-                stories: story ? lines : undefined,
-                traps,
-              })
-            }
-          >
+          <Button disabled={card === 'solo' && !solo} onClick={confirm}>
             {card && cards[card][1] !== 'counter'
               ? 'Spela ' + cards[card][0]
               : k === 'common'
@@ -261,9 +199,9 @@ export default function Serve({ party, b, i, send }: { party: Party; b: Bar; i: 
           </Button>
         </div>
       )}
-      {k === 'active' && (
+      {!b.hand.length && (
         <Button disabled={!allowed} onClick={confirm}>
-          Skicka utmaning
+          {personal ? 'Starta omröstning' : 'Skicka utmaning'}
         </Button>
       )}
     </>

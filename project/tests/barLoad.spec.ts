@@ -49,6 +49,18 @@ test('Bar – 30 separate authenticated Firebase clients vote together in the em
     for (const [k, user] of users.entries()) expect(b.teams[k % 6].votes[user.id]).toBe(k % 4);
     play(b, s, users, users[0].id, true, { type: 'tick' }, Date.now());
     expect(b.stage).toBe('talk');
+    play(b, s, users, users[0].id, true, { type: 'tick' }, b.since + 31000);
+    play(b, s, users, users[0].id, true, { type: 'next' }, b.since + 6000);
+    expect(b.stage).toBe('race');
+    await setDoc(ref, { bar: b, barVotes: [] });
+    await Promise.all(users.map((u, k) => submitVote(u.ref, b, s, u.id, 200 + k, b.since + 5000)));
+    const times = (await getDocFromServer(ref)).data()!.barVotes;
+    expect(times).toHaveLength(30);
+    readVotes(b, s, [...data.barVotes, ...times]);
+    for (const [k, u] of users.entries()) expect(b.teams[k % 6].times![u.id]).toBe(200 + k);
+    play(b, s, users, users[0].id, true, { type: 'tick' }, b.since + 6000);
+    expect(b.stage).toBe('result');
+    expect(b.teams.map((t) => t.gain)).toEqual([3, 1, 1, 1, 1, 1]);
     await deleteDoc(ref);
   } finally {
     await Promise.all(apps.map((app) => deleteApp(app)));

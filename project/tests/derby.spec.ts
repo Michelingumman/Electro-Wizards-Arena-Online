@@ -55,6 +55,7 @@ test('Gissa gänget – three phones, votes, team score, reconnect, five rounds 
   await expect(c.getByText('Rävarna vann!')).toBeVisible();
   await btn(page,'Revansch').click();
   await expect(b.getByRole('status')).toHaveText('0 av 3 har svarat');
+  await btn(page,'Inställningar').click();
   await btn(page,'Lämna rummet').click();
   await btn(page,'Lämna matchen').click();
   await expect(btn(b,'Byt fråga')).toBeVisible();

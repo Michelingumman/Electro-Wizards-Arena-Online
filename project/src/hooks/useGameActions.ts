@@ -1434,19 +1434,12 @@ export function createGameActions(partyId: string) {
                 }
               });
 
-              new Audio("/audio/oskar2.mp3").play().catch(e => console.error("Audio playback failed:", e));
-              new Audio("/audio/oskar.mp3").play().catch(e => console.error("Audio playback failed:", e));
               break;
 
             case 'jesper': {
               if (Math.random() <= 0.80) {
                 player.mana = party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA;
               }
-
-              Promise.all([
-                new Audio("/audio/jesper.mp3").play(),
-                new Audio("/audio/jesper2.mp3").play()
-              ]).catch(e => console.error("Audio playback failed:", e));
 
               break;
             }
@@ -1456,11 +1449,6 @@ export function createGameActions(partyId: string) {
             case 'markus': {
               player.cards[cardIndex] = drawLegendaryCard();
               player.cards[(cardIndex + 1) % player.cards.length] = drawLegendaryCard();
-
-              Promise.all([
-                new Audio("/audio/hub.mp3").play(),
-                new Audio("/audio/vafangorumannen.mp3").play()
-              ]).catch(e => console.error("Audio playback failed:", e));
 
               break;
             }
@@ -1491,7 +1479,6 @@ export function createGameActions(partyId: string) {
                 enemy.mana = Math.max(0, enemy.mana - (playerLegendaryCount + 1));
               });
 
-              new Audio("/audio/meow.mp3").play().catch(e => console.error("Audio playback failed:", e));
               break;
             }
 

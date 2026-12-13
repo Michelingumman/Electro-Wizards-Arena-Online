@@ -63,12 +63,14 @@ test('A shared game URL opens the right lobby on a new phone and survives reload
   await expect(page.getByText('Nina')).toBeVisible();
   await guest.reload();
   await expect(guest.getByText('I rummet · 2')).toBeVisible();
+  await button(guest, 'Inställningar').click();
   await button(guest, 'Lämna rummet').click();
   await expect(page.getByText('I rummet · 1')).toBeVisible();
   await open(guest, '/?kod=' + code + '&r=old-room', 'Nina');
   await button(guest, 'Gå med i rummet').click();
   await expect(guest.getByRole('alert')).toContainText('gått ut');
   await expect(page.getByText('I rummet · 1')).toBeVisible();
+  await button(page, 'Inställningar').click();
   await button(page, 'Lämna rummet').click();
   await expect(page.getByLabel('Ditt smeknamn')).toBeVisible();
   await open(guest, '/?kod=' + code, 'Nina');
@@ -107,8 +109,10 @@ test('Two hosts competing for one expired code never overwrite the winning room'
     await guest.getByLabel('Rumskod').fill(reserved.last);
     await button(guest, 'Gå med i rummet').click();
     await expect(host.getByText('I rummet · 2')).toBeVisible();
+    await button(guest, 'Inställningar').click();
     await button(guest, 'Lämna rummet').click();
     await expect(host.getByText('I rummet · 1')).toBeVisible();
+    await button(host, 'Inställningar').click();
     await button(host, 'Lämna rummet').click();
     await expect(host.getByLabel('Ditt smeknamn')).toBeVisible();
   } finally {
@@ -135,6 +139,8 @@ test('Classic – one round, score, duplicate name, reconnect and rematch', asyn
   await page.keyboard.press('Escape');
   await expect(button(page, 'Inställningar')).toBeFocused();
   await button(page, 'Inställningar').click();
+  await expect(page.getByRole('switch', {name:'Ljud'})).toBeVisible();
+  await page.screenshot({path:'test-results/settings-classic.png',animations:'disabled'});
   await page.getByLabel('Antal rundor').fill('1');
   await button(page, 'Spara inställningar').click();
   await expect(guest.getByText(/1 rund/)).toBeVisible();
@@ -228,7 +234,7 @@ test('Bar – six small phones, boost and sabotage, the deciding point is explai
   await Promise.all(phones.map((p, i) => p.locator('.bar-answers button').nth(i % 2).click()));
   await button(page, 'Lås lagets svar').click();
   await button(guest, 'Lås lagets svar').click();
-  await expect(small.getByText('Husets garanti +1 p', {exact:true})).toBeVisible();
+  await expect(small.getByText('Husets garanti +1 klunk', {exact:true})).toBeVisible();
   await small.screenshot({path:'test-results/bar-point.png',animations:'disabled'});
   await Promise.all(phones.slice(1).map(p=>p.close()));
 });
@@ -328,8 +334,10 @@ test('Can Cup – ten connected players, relay to another target, host handover'
   await button(guest, /Bekräfta/).click();
   await expect(button(others[7], /Bekräfta/)).toBeVisible();
   await expect(guest.getByRole('status')).toHaveText('Din tur');
+  await button(page, 'Inställningar').click();
   await button(page, 'Lämna rummet').click();
   await button(page, 'Spela vidare').click();
+  await button(page, 'Inställningar').click();
   await button(page, 'Lämna rummet').click();
   await button(page, 'Lämna matchen').click();
   await expect(page.getByLabel('Ditt smeknamn')).toBeVisible();

@@ -1,19 +1,24 @@
+import { LIMIT, WINDOW_MS, rankRace, raceTotals, type Times } from './race';
 import { bank, type Fact } from './bank';
 import { who, howMany, challenges } from './social';
 import { type Power, cards, deal, isAttack, pick, shuffle } from './cards';
 import { canPlay, type Setup, type Member } from './teams';
 
 export const rounds = [
-  { title: 'Uppvärmning', kind: 'common', level: 0 },
-  { title: 'Bartenderns val', kind: 'quiz', level: 0 },
-  { title: 'Vem i baren?', kind: 'who', level: 0 },
-  { title: 'Två sanningar', kind: 'lie', level: 1 },
-  { title: 'Blindtestet', kind: 'active', level: 1 },
-  { title: 'Sabotagequiz', kind: 'quiz', level: 1 },
-  { title: 'Hur många?', kind: 'count', level: 1 },
-  { title: 'Sista beställningen', kind: 'common', level: 2 },
+  { title: 'Gissa drinken', kind: 'common' },
+  { title: 'Big Chug', kind: 'chug' },
+  { title: 'Vem i baren?', kind: 'who' },
+  { title: 'Bartenderns val', kind: 'quiz' },
+  { title: 'Snacka runt', kind: 'active' },
+  { title: 'Barens bluff', kind: 'lie' },
+  { title: 'Hur många?', kind: 'count' },
+  { title: 'Perfekta tappen', kind: 'pour' },
 ] as const;
-export type Stage = 'serve' | 'poll' | 'react' | 'guess' | 'talk' | 'result';
+export const REVEAL_MS = 6000;
+export const VOTE_SECONDS = 25;
+export const TALK_SECONDS = 30;
+export const DESCRIBE_SECONDS = 40;
+export type Stage = 'race' | 'serve' | 'poll' | 'react' | 'guess' | 'talk' | 'result';
 type Question = {
   text: string;
   options: string[];
@@ -23,7 +28,6 @@ type Question = {
   ban?: string[];
   excluded?: number[];
 };
-type Menu = { topic: number; items: number[] };
 export type Send = {
   type: 'serve';
   choice?: number;
@@ -31,15 +35,16 @@ export type Send = {
   solo?: string;
   custom?: string;
   stories?: string[];
-  traps?: number[];
 };
 export type Act =
   | Send
+  | { type: 'time'; value: number }
   | { type: 'poll' | 'vote' | 'lock'; value: number }
   | { type: 'counter'; use: boolean }
   | { type: 'tick' | 'next' | 'force' };
 type Pub = {
   score: number;
+  times?: Times;
   shields: number;
   sent?: number;
   captain: string;
@@ -49,7 +54,7 @@ type Pub = {
   counter?: Power;
   solo?: string;
   attacks: Power[];
-  menu: Menu[];
+  menu: number[];
   offers: number[];
   question?: Question;
   poll?: string;
@@ -83,12 +88,13 @@ export const target = (b: Bar, i: number) => (i + 1 + (b.round % (b.teams.length
 export const source = (b: Bar, i: number) =>
   (i + b.teams.length - 1 - (b.round % (b.teams.length - 1))) % b.teams.length;
 export const serving = (b: Bar) => kind(b) === 'who' || kind(b) === 'count';
+export const race = (b: Bar) => kind(b) === 'chug' || kind(b) === 'pour';
 export const answerer = (t: Pub) => (t.attacks.includes('solo') && t.solo ? t.solo : t.captain);
 export const voted = (t: Pub, id: string) => Object.hasOwnProperty.call(t.votes, id);
 export const voteTime = (b: Bar, t: Pub) =>
-  kind(b) === 'active' ? 20 : t.attacks.includes('short') ? 6 : 10;
+  kind(b) === 'active' ? DESCRIBE_SECONDS : t.attacks.includes('short') ? 18 : VOTE_SECONDS;
 export const talkTime = (t: Pub) =>
-  (t.attacks.includes('shot') ? 8 : 15) + (t.play === 'phone' ? 10 : t.play === 'time' ? 15 : 0);
+  (t.attacks.includes('shot') ? 20 : TALK_SECONDS) + (t.play === 'phone' ? 10 : t.play === 'time' ? 15 : 0);
 export const whoCanVote = (b: Bar, t: Pub, id: string) =>
   kind(b) === 'active' ? id !== t.captain : !t.attacks.includes('solo') || id === answerer(t);
 const invalid = (reason = 'Det valet är låst.') => {
@@ -108,13 +114,8 @@ function question(text: string, answer: string, wrong: string[]): Question {
 function standard(q: Fact) {
   return question(q.text, q.right, q.wrong);
 }
-function draw(b: Bar, topic?: number) {
-  const pool = bank.filter(
-    (f) =>
-      f.level === rounds[b.round].level &&
-      (topic === undefined || topic === f.topic) &&
-      !b.used.includes(f.key),
-  );
+function draw(b: Bar, topic: Fact['topic'] = 'drink') {
+  const pool = bank.filter((f) => f.topic === topic && !b.used.includes(f.key));
   if (!pool.length) throw Error('Frågorna är slut.');
   const fact = pick(pool);
   b.used.push(fact.key);
@@ -124,15 +125,14 @@ function initialize(b: Bar, s: Setup, now: number) {
   const k = kind(b);
   // Retire only facts sent, not unchosen proposals from earlier rounds.
   for (const t of b.teams)
-    for (const set of t.menu)
-      for (const item of set.items) {
-        if (item !== t.sent) b.used = b.used.filter((key) => key !== bank[item].key);
-      }
-  b.hand = k === 'active' ? [] : deal(k === 'quiz' || k === 'common', b.round);
-  b.stage = 'serve';
+    for (const item of t.menu) {
+      if (item !== t.sent) b.used = b.used.filter((key) => key !== bank[item].key);
+    }
+  b.hand = ['common', 'quiz', 'lie'].includes(k) ? deal(k !== 'lie', b.round) : [];
+  b.stage = race(b) ? 'race' : 'serve';
   b.since = now;
-  const categories = shuffle([0, 1, 2, 3, 4, 5]);
   const shared = k === 'common' ? standard(bank[draw(b)]) : null;
+  const captainTurn = rounds.slice(0, b.round).filter((r) => r.kind !== 'chug' && r.kind !== 'pour').length;
   const pool = shuffle(
     Array.from(
       { length: k === 'who' ? who.length : k === 'count' ? howMany.length : challenges.length },
@@ -140,17 +140,12 @@ function initialize(b: Bar, s: Setup, now: number) {
     ),
   );
   b.teams = s.teams.map(({ ids }, i) => {
-    const menu =
-      k === 'quiz' || k === 'lie'
-        ? categories.slice((i % 2) * 3, (i % 2) * 3 + 3).map((topic) => ({
-            topic,
-            items: Array.from({ length: 3 }, () => draw(b, topic)),
-          }))
-        : [];
+    const menu = k === 'quiz' || k === 'lie' ? [draw(b), draw(b), draw(b, 'night')] : [];
     return {
+      ...(race(b) ? { times: {} } : {}),
       score: b.teams[i]?.score ?? 0,
       shields: b.teams[i]?.shields ?? 2,
-      captain: ids[b.round % ids.length],
+      captain: ids[captainTurn % ids.length],
       served: false,
       ...(shared ? { question: structuredClone(shared) } : {}),
       attacks: [],
@@ -208,7 +203,7 @@ function serve(b: Bar, s: Setup, i: number, m: Send) {
       stories: true,
     };
   } else if (k === 'quiz' || k === 'lie') {
-    if (!t.menu.some((set) => set.items.includes(choice))) invalid('Välj en fråga.');
+    if (!t.menu.includes(choice)) invalid('Välj en fråga.');
     t.sent = choice;
     const q = standard(bank[choice]);
     if (custom) {
@@ -216,7 +211,8 @@ function serve(b: Bar, s: Setup, i: number, m: Send) {
       const existing = q.options.findIndex((v) => same(v) === same(custom));
       if (q.correct.includes(existing)) invalid('Det är rätt svar. Skriv en bluff eller lämna tomt.');
       // The captain can't see the distractors. Reuse a match without duplicating it.
-      q.bluff = existing >= 0 ? existing : pick(q.options.map((_, n) => n).filter((n) => !q.correct.includes(n)));
+      q.bluff =
+        existing >= 0 ? existing : pick(q.options.map((_, n) => n).filter((n) => !q.correct.includes(n)));
       if (existing < 0) q.options[q.bluff] = custom;
     }
     other.question = q;
@@ -227,14 +223,7 @@ function serve(b: Bar, s: Setup, i: number, m: Send) {
     t.totals = Array(k === 'who' ? s.teams[i].ids.length : 2).fill(0);
   } else if (k === 'active') {
     if (!t.offers.includes(choice)) invalid('Välj ett ord.');
-    const task = challenges[choice],
-      extra = m.traps ?? [];
-    if (
-      extra.length !== 2 ||
-      new Set(extra).size !== 2 ||
-      extra.some((n) => !Number.isInteger(n) || n < 3 || !task.words[n])
-    )
-      invalid('Välj två extra förbjudna ord.');
+    const task = challenges[choice];
     const others = shuffle(challenges.filter((c) => c !== task)).slice(0, 3);
     other.question = {
       ...question(
@@ -242,7 +231,7 @@ function serve(b: Bar, s: Setup, i: number, m: Send) {
         task.word,
         others.map((c) => c.word),
       ),
-      ban: [...task.words.slice(0, 3), ...extra.map((n) => task.words[n])],
+      ban: shuffle(task.words).slice(0, 3),
     };
   }
   t.served = true;
@@ -293,7 +282,7 @@ function tally(b: Bar, s: Setup, players: Member[], now: number) {
   preflight(b, s, now);
 }
 function finish(b: Bar, s: Setup, now: number) {
-  const base = final(b) ? 4 : 2;
+  const base = 2;
   const bonus = (team: Pub, card: Power, points: number) => {
     (team.bonus ??= []).push({ card, points });
     team.gain += points;
@@ -320,11 +309,12 @@ function finish(b: Bar, s: Setup, now: number) {
     }
     if (!right) {
       if (sender.play === 'tip' && !t.counter) bonus(sender, 'tip', 1);
-      if (t.play === 'tip' && b.teams[target(b, i)].counter === 'mirror') bonus(b.teams[target(b, i)], 'tip', 1);
+      if (t.play === 'tip' && b.teams[target(b, i)].counter === 'mirror')
+        bonus(b.teams[target(b, i)], 'tip', 1);
     }
     let gain = right ? base : 0;
     if (t.play === 'double' && right) gain *= 2;
-    if (t.play === 'risk') gain = right ? 4 : -2;
+    if (t.play === 'risk') gain = right ? 4 : -Math.min(2, t.score);
     if (t.play === 'speed' && right && t.fast) gain++;
     if (t.play === 'safe' && !right && value >= 0) gain++;
     if (t.play === 'backup' && !right && majority.length === 1 && q.correct.includes(majority[0])) gain++;
@@ -339,26 +329,58 @@ function finish(b: Bar, s: Setup, now: number) {
     t.gain += regular;
     if (t.play && gain !== regular) bonus(t, t.play, gain - regular);
   }
+  recordRound(b, now);
+}
+
+function recordRound(b: Bar, now: number) {
   for (const t of b.teams) t.score += t.gain;
   b.log.push({ title: rounds[b.round].title, points: b.teams.map((t) => t.gain) });
   b.stage = 'result';
   b.since = now;
 }
 
+export function raceComplete(b: Bar, s: Setup) {
+  return b.teams.every((t, i) => s.teams[i].ids.every((id) => t.times?.[id] !== undefined));
+}
+export function validTime(b: Bar, t: Pub, uid: string, value: number, at: number) {
+  return (
+    b.stage === 'race' &&
+    t.times &&
+    t.times[uid] === undefined &&
+    at >= b.since &&
+    at < due(b, t) &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= LIMIT
+  );
+}
 export function allVoted(b: Bar, s: Setup) {
   return b.teams.every((t, i) => s.teams[i].ids.every((id) => !whoCanVote(b, t, id) || voted(t, id)));
 }
 export function due(b: Bar, t: Pub) {
+  if (b.stage === 'race') return b.since + WINDOW_MS;
   const span =
-    b.stage === 'guess' ? voteTime(b, t) : b.stage === 'talk' ? talkTime(t) : b.stage === 'react' ? 12 : 0;
+    b.stage === 'guess' ? voteTime(b, t) : b.stage === 'talk' ? talkTime(t) : b.stage === 'react' ? 22 : 0;
   return b.since + span * 1000;
 }
 export function progress(b: Bar, s: Setup, players: Member[], now: number, force = false) {
-  if (b.stage === 'serve') {
+  if (b.stage === 'race') {
+    if (!raceComplete(b, s) && now < b.since + WINDOW_MS) return;
+    const precision = kind(b) === 'pour';
+    const totals = b.teams.map((t, i) => {
+      // Keep the result intact if someone leaves while the scores are shown.
+      for (const id of s.teams[i].ids) t.times![id] ??= LIMIT;
+      return raceTotals(s.teams[i].ids, t.times!, precision);
+    });
+    const gains = rankRace(totals, precision);
+    b.teams.forEach((t, i) => {
+      t.gain = gains[i];
+    });
+    recordRound(b, now);
+  } else if (b.stage === 'serve') {
     if (force)
       b.teams.forEach((t, i) => {
-        if (!t.served)
-          serve(b, s, i, { type: 'serve', choice: t.menu[0]?.items[0] ?? t.offers[0], traps: [3, 4] });
+        if (!t.served) serve(b, s, i, { type: 'serve', choice: t.menu[0] ?? t.offers[0] });
       });
     if (b.teams.every((t) => t.served)) {
       if (serving(b)) {
@@ -378,7 +400,7 @@ export function progress(b: Bar, s: Setup, players: Member[], now: number, force
       arm(b, s, now);
   } else if (b.stage === 'guess') {
     if (allVoted(b, s) || b.teams.every((t) => now >= due(b, t))) {
-      if (kind(b) === 'active') {
+      if (kind(b) === 'active' || serving(b)) {
         finish(b, s, now);
         return;
       }
@@ -409,6 +431,10 @@ export function play(
     cap = t.captain === uid;
   const canAdvance = host || now - b.since > 45000;
   switch (action.type) {
+    case 'time':
+      if (!validTime(b, t, uid, action.value, now)) return invalid();
+      t.times![uid] = action.value;
+      break;
     case 'serve':
       if (!cap || b.stage !== 'serve') invalid();
       serve(b, s, i, action);
@@ -458,12 +484,12 @@ export function play(
       } else {
         if (!cap || t.locked !== undefined) invalid();
         t.locked = action.value;
-        t.fast = now - b.since <= 5000;
+        t.fast = now - b.since <= 10000;
       }
       break;
     }
     case 'next':
-      if (!canAdvance || b.stage !== 'result' || final(b)) invalid();
+      if (!canAdvance || b.stage !== 'result' || final(b) || now < b.since + REVEAL_MS) invalid();
       b.round++;
       initialize(b, s, now);
       return;
@@ -471,7 +497,7 @@ export function play(
       if (!canAdvance || !['poll', 'serve'].includes(b.stage)) invalid();
       break;
     case 'tick':
-      if (!['guess', 'talk', 'react'].includes(b.stage)) invalid();
+      if (!['guess', 'talk', 'react', 'race'].includes(b.stage)) invalid();
       break;
   }
   progress(b, s, players, now, action.type === 'force');
@@ -491,6 +517,9 @@ export function departure(
   if (t.solo === uid) t.solo = t.captain;
   if (b.stage === 'poll' && kind(b) === 'who') t.totals.splice(seatIndex, 1);
   if (b.stage === 'poll' && t.totals.every((n) => n === 0)) t.ballots = [];
-  if (b.stage !== 'result') delete t.votes[uid];
+  if (b.stage !== 'result') {
+    delete t.votes[uid];
+    if (t.times) delete t.times[uid];
+  }
   progress(b, s, players, now);
 }

@@ -8,13 +8,13 @@ function roomRules(party: Party) {
   const minutes = (settings.drunkTimeLimitSeconds ?? 600) / 60;
   const tie = 'Vid lika vinner lägst berusning, sedan mest mana.';
   if (id === 'bar') return {
-    summary: '8 rundor · 2–6 barer · Flest poäng vinner',
+    summary: '8 rundor · 2–6 barer · Flest klunkar vinner',
     tips: [
-      'Ni spelar samtidigt. Kaptenen väljer vad nästa bar får och låser ert svar. Ny kapten varje runda.',
-      'Rösta själv i 10 sekunder. Prata sedan i 15. Vid timeout gäller flest röster, översta alternativet vid lika. Inga svar ger noll.',
-      'Rätt ger 2 poäng, i finalen 4. En lyckad bluff ger 1 extra. Välj ett spelkort per runda. Försvara er mot sabotage två gånger per match.',
-      'Vid personfrågor röstar ni om er själva först. Alla delade förstaplatser godkänns. I blindtestet beskriver kaptenen ordet utan att säga det eller de förbjudna orden.',
-      'Använd smeknamn och skriv inget känsligt. Alla skålar är frivilliga. Alkoholfritt går lika bra.',
+      'Fyll lagets glas. Rätt svar ger 2 klunkar. En lyckad bluff ger 1 extra.',
+      'På quiz har ni 25 sekunder att gissa själva och 30 att snacka ihop er. Kaptenen låser och byts varje runda. Spela kort för att ändra oddsen. Ni har två försvar.',
+      'På personfrågor röstar ni om er själva. Rivalen gissar resultatet. I Snacka runt beskriver kaptenen ordet utan att säga det eller de tre förbjudna orden.',
+      'När rösterna avgör vinner flest röster. Vid lika gäller det översta av de delade svaren.',
+      'Big Chug ger 3 klunkar till snabbaste laget. I finalen får laget med minst tidsfel 4. Övriga lag med ett resultat får 1. Vid olika lagstorlek jämförs snittet.',
     ],
   };
   if (id === 'derby') return {

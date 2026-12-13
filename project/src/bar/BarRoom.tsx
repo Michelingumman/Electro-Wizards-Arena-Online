@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { readVotes } from './ballots';
-import { allVoted } from './engine';
+import { allVoted, raceComplete, REVEAL_MS, serving, VOTE_SECONDS } from './engine';
+import { RaceResults, TapRace } from './TapRace';
+import { barPrompt } from '../utils/gameSignals';
 import { Copy, Check, PencilLine, Crown, Hourglass, ChevronRight } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { ArenaDialog } from '../components/ui/ArenaDialog';
@@ -20,6 +22,7 @@ import './bar.css';
 type Props = { party: Party; me: Player; send: SendAction; i: number };
 type GameProps = Props & { b: Bar; now: number };
 const who = (p: Party, id: string) => p.players.find((u) => u.id === id)?.name ?? 'Lämnat';
+const sips = (n: number) => n + (Math.abs(n) === 1 ? ' klunk' : ' klunkar');
 const tint = (team: Squad) => ({ '--team': colors[team.color] }) as CSSProperties;
 
 function Tavern() {
@@ -138,11 +141,12 @@ function Lobby({ party: p, me, i, send }: Props) {
               </button>
             ) : (
               <button aria-label={'Byt till ' + team.name} onClick={() => send({ type: 'join', team: j })}>
-                Byt hit
+                Byt lag <ChevronRight size={16} />
               </button>
             )}
           </div>
           <p>
+            {i === j && <b>Mitt lag · </b>}
             {team.ids.length
               ? team.ids.map((id) => who(p, id) + (id === me.id ? ' (du)' : '')).join(' · ')
               : 'Lediga platser'}
@@ -176,19 +180,26 @@ function Wait({ text }: { text: string }) {
 }
 function Scores({ party, b, i }: GameProps) {
   const teams = party.seating!.teams;
-  const max = Math.max(16, ...b.teams.map((t) => t.score));
+  const max = Math.max(20, ...b.teams.map((team) => team.score));
   return (
-    <div className="bar-scores">
+    <div className="bar-scores" aria-label="Big Chug">
       {teams.map((team, n) => {
         const t = b.teams[n];
         return (
-          <div key={n} style={tint(team)} data-own={i === n}>
+          <div key={n} style={tint(team)} data-own={i === n} data-gain={b.stage === 'result' && t.gain > 0}>
             <div className="bar-pint" aria-hidden>
-              <i style={{ height: Math.max(0, (100 * t.score) / max) + '%' }} />
+              <i
+                style={
+                  {
+                    height: Math.max(0, (100 * t.score) / max) + '%',
+                    '--before': Math.max(0, ((t.score - t.gain) * 100) / max) + '%',
+                  } as CSSProperties
+                }
+              />
             </div>
             <div>
               <small>{team.name}</small>
-              <strong>{t.score} p</strong>
+              <strong>{sips(t.score)}</strong>
             </div>
           </div>
         );
@@ -215,18 +226,13 @@ function Order({ party: p, b, i, send, me }: GameProps) {
         <h2>{who(p, t.captain)} är kapten</h2>
         <p>
           {kind(b) === 'common'
-            ? 'Alla får samma fråga. Svara först själv, snacka sedan ihop er.'
-            : 'Hjälp kaptenen välja vad ni ska skicka till ' + s.teams[dest].name + '.'}
+            ? 'Alla får samma drinkgåta. Gissa själv, snacka sedan ihop er.'
+            : serving(b)
+              ? 'Snart röstar ni om ert eget lag. Rivalerna får gissa resultatet.'
+              : kind(b) === 'active'
+                ? 'Snart beskriver er kapten ett hemligt ord. Gissa på din mobil.'
+                : 'Hjälp kaptenen välja vad ni ska skicka till ' + s.teams[dest].name + '.'}
         </p>
-        {b.hand.length > 0 && (
-          <div className="bar-list">
-            {b.hand.map((c) => (
-              <p key={c}>
-                <b>{cards[c][0]}</b> · {cards[c][2]}
-              </p>
-            ))}
-          </div>
-        )}
         <Wait text="Kaptenen gör valet på sin mobil" />
       </>
     );
@@ -235,11 +241,11 @@ function Order({ party: p, b, i, send, me }: GameProps) {
       {kind(b) === 'common' ? (
         <>
           <Tavern />
-          <h2>{final(b) ? 'Final · 4 poäng' : 'Alla får samma fråga'}</h2>
-          <p>Välj kort eller kör direkt. När alla är redo har ni 10 sekunder att svara själva.</p>
+          <h2>Alla får samma fråga</h2>
+          <p>Gissa drinken på {VOTE_SECONDS} sekunder. Sedan snackar ni ihop er.</p>
         </>
       ) : (
-        <h2>Servera {s.teams[dest].name}</h2>
+        <h2>{serving(b) ? 'Fråga ditt lag' : 'Servera ' + s.teams[dest].name}</h2>
       )}
       <Serve b={b} i={i} party={p} send={send} />
     </>
@@ -248,10 +254,17 @@ function Order({ party: p, b, i, send, me }: GameProps) {
 function Poll({ party: p, b, i, send, me }: GameProps) {
   const t = b.teams[i],
     ids = p.seating!.teams[i].ids;
+  const poll =
+    kind(b) === 'count'
+      ? t.poll?.replace(
+          /^Hur många i vår bar (\S+) (.*)\?$/,
+          (_, verb, rest) => verb[0].toUpperCase() + verb.slice(1) + ' du ' + rest + '?',
+        )
+      : t.poll;
   return (
     <>
       <small>Rösta om er egen bar</small>
-      <h2>{t.poll}</h2>
+      <h2>{poll}</h2>
       {t.ballots.includes(me.id) ? (
         <Wait text={'Rösten är låst · ' + t.ballots.length + ' av ' + ids.length} />
       ) : (
@@ -273,7 +286,7 @@ function Poll({ party: p, b, i, send, me }: GameProps) {
 function incoming(card: keyof typeof cards, p: Party, solo?: string) {
   switch (card) {
     case 'shot':
-      return 'Ni får bara 8 sekunder att diskutera.';
+      return 'Ni får 20 sekunder att diskutera.';
     case 'mute':
       return 'Ingen i er bar får prata.';
     case 'solo':
@@ -283,9 +296,9 @@ function incoming(card: keyof typeof cards, p: Party, solo?: string) {
     case 'fog':
       return 'Kaptenen kan inte se era röster.';
     case 'short':
-      return 'Ni har 6 sekunder på er att rösta.';
+      return 'Ni har 18 sekunder på er att rösta.';
     case 'tip':
-      return 'Rivalen får 1 poäng om ni missar.';
+      return 'Rivalen får 1 klunk om ni missar.';
     case 'crowd':
       return 'Era röster avgör direkt. Kaptenen kan inte ändra.';
     default:
@@ -350,8 +363,12 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
       <>
         <small>Bara du ser ordet · Beskriv högt</small>
         <h2 className="bar-word">{q.options[q.correct[0]]}</h2>
-        <p>Undvik själva ordet och de här fem</p>
-        <div className="bar-bans">{q.ban?.map((w) => <span key={w}>{w}</span>)}</div>
+        <p>Undvik ordet och de här tre</p>
+        <div className="bar-bans">
+          {q.ban?.map((w) => (
+            <span key={w}>{w}</span>
+          ))}
+        </div>
         <Wait text={count + ' har gissat'} />
       </>
     );
@@ -383,17 +400,15 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
       <small>
         {active
           ? 'Lyssna på ' + who(p, t.captain)
-          : vote
-            ? 'Svara själv'
-            : cap
-              ? 'Lås lagets svar'
-              : who(p, t.captain) + ' låser svaret'}
+          : serving(b)
+            ? 'Gissa vad ' + p.seating!.teams[source(b, i)].name + ' svarade · flest röster avgör'
+            : vote
+              ? 'Gissa själv'
+              : cap
+                ? 'Snacka ihop er · du låser'
+                : 'Snacka ihop er · ' + who(p, t.captain) + ' låser'}
       </small>
-      {['who', 'count', 'lie'].includes(kind(b)) && (
-          <small>{kind(b) === 'count' ? 'Hur många svarade ja i ' : 'Gissa om '}
-            {p.seating!.teams[source(b, i)].name}{kind(b) === 'count' && '?'}</small>
-      )}
-      <h2>{q.text}</h2>
+      <h2>{serving(b) ? q.text.replace('i vår bar', 'i deras bar') : q.text}</h2>
       <div className={'bar-answers' + (q.options.length > 5 ? ' bar-many' : '')}>
         {q.options.map((o, v) => {
           const n = Object.values(t.votes).filter((x) => x === v).length;
@@ -406,7 +421,11 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
             >
               <i>{'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[v]}</i>
               <span>{q.excluded?.includes(v) ? 'Struken' : o}</span>
-              {!vote && !t.attacks.includes('fog') && <small>{n} {n === 1 ? 'röst' : 'röster'}</small>}
+              {!vote && !t.attacks.includes('fog') && (
+                <small>
+                  {n} {n === 1 ? 'röst' : 'röster'}
+                </small>
+              )}
               {selected === v && <Check size={18} />}
             </button>
           );
@@ -455,8 +474,8 @@ function Receipt({ party: p, b, send, me }: GameProps) {
   const best = Math.max(...b.teams.map((t) => t.score));
   const winners = teams.filter((_, idx) => b.teams[idx].score === best);
   const awards = [
-    ['Kvällens Einstein', 'hits'],
-    ['Mest självsäker med flest fel', 'misses'],
+    ['Bäst i baren', 'hits'],
+    ['Kvällens chansning', 'misses'],
     ['Största förrädaren', 'attacks'],
     ['Kvällens bartender', 'served'],
     ['Bästa bluffaren', 'tricks'],
@@ -473,7 +492,7 @@ function Receipt({ party: p, b, send, me }: GameProps) {
         {teams.map((team, i) => (
           <div className="bar-row" key={i}>
             <b>{team.name}</b>
-            <b>{b.teams[i].score} p</b>
+            <b>{sips(b.teams[i].score)}</b>
           </div>
         ))}
         <hr />
@@ -491,7 +510,7 @@ function Receipt({ party: p, b, send, me }: GameProps) {
         })}
       </div>
       <details>
-        <summary>Poäng per runda</summary>
+        <summary>Klunkar per runda</summary>
         {b.log.map((row) => (
           <p key={row.title}>
             {row.title} · {row.points.join(' / ')}
@@ -511,35 +530,55 @@ function Receipt({ party: p, b, send, me }: GameProps) {
     </>
   );
 }
-function Reveal(props: GameProps) {
-  const { party: p, b, i, send, me, now } = props;
+function QuestionResult({ party: p, b, i }: GameProps) {
   const t = b.teams[i],
     q = t.question!,
     right = q.correct.includes(t.locked!);
+  const rival = target(b, i);
+  const theirGuess = b.teams[rival];
+  const ourPoll = serving(b) && theirGuess.question;
   return (
     <>
       {!final(b) && (
         <>
-          <Pixel name={right ? 'magic' : 'flame'} className="big-sprite" />
+          {right ? (
+            <div className="bar-cheers" aria-hidden="true">
+              <Pixel name="can-cup" />
+              <Pixel name="magic" />
+              <Pixel name="can-cup" />
+            </div>
+          ) : (
+            <Pixel name="flame" className="big-sprite" />
+          )}
           <h2>
             {right ? 'Rätt!' : t.locked === -1 ? 'Tiden ute' : 'Aj då!'} {t.gain >= 0 ? '+' : ''}
-            {t.gain} p
+            {sips(t.gain)}
           </h2>
         </>
       )}
       <div className="bar-result" data-right={right}>
-        <small>{q.text}</small>
+        <small>{ourPoll ? q.text.replace('i vår bar', 'i deras bar') : q.text}</small>
         <h3>{q.correct.map((k) => q.options[k]).join(' / ')}</h3>
         {!right && <p>Ert svar · {q.options[t.locked!] ?? 'Inget svar'}</p>}
         {q.bluff !== undefined && <p>Bluffen · {q.options[q.bluff]}</p>}
+        {ourPoll && (
+          <div className="bar-own-poll">
+            <small>{ourPoll.text}</small>
+            <h3>{ourPoll.correct.map((n) => ourPoll.options[n]).join(' / ')}</h3>
+            <p>
+              {p.seating!.teams[rival].name} gissade {ourPoll.options[theirGuess.locked!] ?? 'inte'}
+            </p>
+          </div>
+        )}
         {b.teams.map((pub, k) => (
           <p key={k}>
             {p.seating!.teams[k].name} · {pub.gain >= 0 ? '+' : ''}
-            {pub.gain} p
-            {pub.trap && <small className="block">Lyckad bluff +1 p</small>}
+            {sips(pub.gain)}
+            {pub.trap && <small className="block">Lyckad bluff +1 klunk</small>}
             {pub.bonus?.map(({ card, points }, n) => (
               <small key={n} className="block">
-                {cards[card][0]} {points > 0 ? '+' : ''}{points} p
+                {cards[card][0]} {points > 0 ? '+' : ''}
+                {sips(points)}
               </small>
             ))}
           </p>
@@ -559,14 +598,23 @@ function Reveal(props: GameProps) {
           </section>
         ))}
       </details>
+    </>
+  );
+}
+function Reveal(props: GameProps) {
+  const { b, party, me, send, now, i } = props;
+  const delay = Math.max(0, Math.ceil((b.since + REVEAL_MS - now) / 1000));
+  return (
+    <>
+      {b.teams[i].times ? <RaceResults {...props} /> : <QuestionResult {...props} />}
       {final(b) ? (
         <Receipt {...props} />
       ) : (
         <>
-          <p className="bar-note">{right ? 'Skål för laget!' : 'En frivillig skål för bortförklaringen.'}</p>
-          {me.id === p.leaderId || now - b.since > 45000 ? (
-            <Button onClick={() => send({ type: 'next' })}>
-              Nästa runda <ChevronRight size={20} />
+          <small>Härnäst · {rounds[b.round + 1].title}</small>
+          {me.id === party.leaderId || now - b.since > 45000 ? (
+            <Button disabled={delay > 0} onClick={() => send({ type: 'next' })} aria-label="Nästa runda">
+              {delay > 0 ? 'Nästa runda om ' + delay + ' s' : 'Nästa runda'} <ChevronRight size={20} />
             </Button>
           ) : (
             <Wait text="Värden går vidare" />
@@ -577,7 +625,15 @@ function Reveal(props: GameProps) {
   );
 }
 
-const screens = { serve: Order, poll: Poll, react: ReactCard, guess: Answer, talk: Answer, result: Reveal };
+const screens = {
+  race: TapRace,
+  serve: Order,
+  poll: Poll,
+  react: ReactCard,
+  guess: Answer,
+  talk: Answer,
+  result: Reveal,
+};
 function Match(props: GameProps) {
   const { b, party, me, send, i, now } = props,
     t = b.teams[i];
@@ -586,7 +642,7 @@ function Match(props: GameProps) {
   const left = Math.max(0, Math.ceil((due(b, t) - now) / 1000));
   const force =
     ['serve', 'poll'].includes(b.stage) &&
-    (now - b.since > 45000 || (party.leaderId === me.id && now - b.since > 12000));
+    (now - b.since > 60000 || (party.leaderId === me.id && now - b.since > 30000));
   return (
     <>
       <div className="bar-round">
@@ -595,6 +651,8 @@ function Match(props: GameProps) {
         </span>
         {timed ? (
           <b className={left <= 4 ? 'urgent' : ''}>{left} s</b>
+        ) : t.times ? (
+          <span>Hela laget</span>
         ) : (
           <span>
             <Crown size={15} />
@@ -663,9 +721,11 @@ export default function BarRoom({ party, me }: Pick<Props, 'party' | 'me'>) {
   useEffect(() => {
     if (!b || party.status !== 'playing') return;
     const clock = setInterval(() => setNow(serverNow()), 250);
-    const timed = ['react', 'guess', 'talk'].includes(b.stage);
+    const timed = ['react', 'guess', 'talk', 'race'].includes(b.stage);
     const deadline =
-      b.stage === 'guess' && s && allVoted(b, s) ? 0 : Math.max(...b.teams.map((t) => due(b, t)));
+      s && ((b.stage === 'guess' && allVoted(b, s)) || (b.stage === 'race' && raceComplete(b, s)))
+        ? 0
+        : Math.max(...b.teams.map((t) => due(b, t)));
     const slot = me.id === party.leaderId ? 0 : 1 + party.players.findIndex((u) => u.id === me.id);
     let retry: ReturnType<typeof setTimeout>;
     let active = true;
@@ -684,6 +744,7 @@ export default function BarRoom({ party, me }: Pick<Props, 'party' | 'me'>) {
     };
   }, [b, party, me.id, s]);
   if (!s || i < 0) return <p>Hämtar barerna…</p>;
+  const cue = b && barPrompt(b, i, me.id, now);
   const props = { party, me, i, send };
   return (
     <main className="bar-room" style={tint(s.teams[i])} aria-busy={busy}>
@@ -691,6 +752,11 @@ export default function BarRoom({ party, me }: Pick<Props, 'party' | 'me'>) {
         <button role="alert" className="bar-error" onClick={() => setError('')}>
           {error}
         </button>
+      )}
+      {b && (
+        <div className="bar-cue" aria-live="polite">
+          {cue ? <strong key={key}>Din tur · {cue}</strong> : s.teams[i].name}
+        </div>
       )}
       {b ? <Match {...props} b={b} now={now} /> : <Lobby {...props} />}
     </main>

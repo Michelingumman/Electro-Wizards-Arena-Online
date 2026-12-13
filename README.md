@@ -4,7 +4,11 @@
 
 The arena uses React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Everyone joins from their own phone. Classic Duel, Afterski Arena and Can Cup support 2–10 players. [Gissa gänget](https://game.adammichelin.dev/?spel=gissa) supports 2–30 players, playing individually or in 2–6 teams.
 
-[Bar mot bar](https://game.adammichelin.dev/?spel=bar) · [Spelregler, test och frågebank](project/docs/bar-mot-bar.md). Four to thirty players in two to six teams share an eight-round pub quiz. Use nicknames and avoid sensitive text. The room contents are readable under the project's current Firestore rules.
+[Bar mot bar](https://game.adammichelin.dev/?spel=bar) · [Spelregler, test och frågebank](project/docs/bar-mot-bar.md). Four to thirty players in two to six teams compete in eight rounds of drink riddles, bluffs, polls and two timed touchscreen games. Use nicknames and avoid sensitive text. The room contents are readable under the project's current Firestore rules.
+
+## Mobile controls
+
+The gear in the upper right opens sound, vibration and leave controls in every game. Hosts can also change the game rules in the lobby. Device preferences are local to the browser. Sound starts off and unlocks on interaction. Vibration starts on where supported. Signals are tied to the current player's turn, incoming cards, challenges and results. The screen must be visible. See [the signal rules](project/src/utils/gameSignals.ts) and [the tests](project/tests/feedback.spec.ts).
 
 ## Local development
 
@@ -24,7 +28,7 @@ Rooms use two digits including leading zeros (00–99). The last player leaving 
 
 ## Checks
 
-Run commands in `project/`. Playwright uses the standard Windows Chrome installation if available. Otherwise run `npx playwright install chromium` once.
+Run commands in `project/`. Install the iPhone test browser with `npx playwright install webkit`. Playwright also uses the standard Windows Chrome installation if available. Otherwise run `npx playwright install chromium` once.
 
 | Command | What it checks |
 | --- | --- |

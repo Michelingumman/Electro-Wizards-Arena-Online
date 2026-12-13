@@ -54,3 +54,13 @@ test('Reject incomplete codes and preserve old five-digit invites without trunca
   await page.goto('/?kod=00123');
   await expect(code).toHaveValue('00123');
 });
+
+test('A stale mobile lobby retries the same game link once after deployment', async ({ page }) => {
+  await page.goto('/?spel=bar');
+  await expect(page.getByLabel('Ditt smeknamn')).toBeVisible();
+  const retry = () => page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })));
+  await Promise.all([page.waitForEvent('framenavigated'), retry()]);
+  await expect(page.getByLabel('Ditt smeknamn')).toBeVisible();
+  await expect(page).toHaveURL(/\?spel=bar$/);
+  expect(await retry()).toBe(true);
+});

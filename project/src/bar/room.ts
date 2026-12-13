@@ -14,7 +14,8 @@ export const version = (p: Party) => p.inviteId + '-' + (p.bar ? token(p.bar) : 
 // never vote on the next prompt, including after a room code has been reused.
 export async function dispatch(p: Party, action: Action) {
   const ref = doc(db, 'parties', p.id);
-  if (action.type === 'vote' && p.bar && p.seating && auth.currentUser) {
+  if ((action.type === 'vote' || action.type === 'time') && p.bar && p.seating && auth.currentUser) {
+    if (p.bar.stage !== (action.type === 'time' ? 'race' : 'guess')) throw Error('Rundan har ändrats.');
     return submitVote(ref, p.bar, p.seating, auth.currentUser.uid, action.value, serverNow());
   }
   await runTransaction(
