@@ -1273,6 +1273,7 @@ export function createGameActions(partyId: string) {
           player.cards[cardIndex] = drawNewCard(gameMode);
         }
 
+        let effectTargets: string[] | undefined;
         // Apply the effect
         try {
           switch (enhancedCard.effect.type) {
@@ -1284,12 +1285,14 @@ export function createGameActions(partyId: string) {
               target.mana = Math.max(0, target.mana - enhancedCard.effect.value);
               break;
 
-            case 'aoeDamage':
-              updatedPlayers.forEach(p => {
-                if (p.id === player.id && enhancedCard.type === 'opponents') return;
+            case 'aoeDamage': {
+              const recipients = updatedPlayers.filter(p => p.id !== player.id || enhancedCard.type !== 'opponents');
+              effectTargets = recipients.map(p => p.id);
+              for (const p of recipients) {
                 p.mana = Math.max(0, p.mana - enhancedCard.effect.value);
-              });
+              }
               break;
+            }
 
 
             case 'heal': {
@@ -1403,6 +1406,7 @@ export function createGameActions(partyId: string) {
               const candidates = updatedPlayers.filter(p => !enhancedCard.requiresTarget || p.id !== target.id);
               const randomTarget = candidates[Math.floor(Math.random() * candidates.length)];
               randomTarget.manaIntake = (randomTarget.manaIntake || 0) + enhancedCard.effect.value;
+              effectTargets = enhancedCard.requiresTarget ? [target.id, randomTarget.id] : [randomTarget.id];
               break;
             }
 
@@ -1798,6 +1802,7 @@ export function createGameActions(partyId: string) {
             cardId: card.id,
             cardName: card.name,
             cardType: enhancedCard.effect.type,
+            affectedPlayerIdsOverride: effectTargets,
             cardRarity: card.rarity,
             cardDescription: card.description,
             manaCost: enhancedCard.manaCost,
@@ -2407,7 +2412,7 @@ export function createGameActions(partyId: string) {
             cardRarity: 'common',
             cardDescription: gameMode === 'can-cup'
               ? 'Log one sip from your active can.'
-              : `Få upp till ${party.settings?.manaDrinkAmount ?? GAME_CONFIG.MANA_DRINK_AMOUNT} mana och lika mycket i berusning.`,
+              : `+${toRounded(actingPlayer.mana - beforeStats.get(playerId)!.mana)} mana och +${toRounded(actingPlayer.manaIntake - beforeStats.get(playerId)!.manaIntake)} i berusning.`,
             manaCost: 0,
             targetDamageOverride,
             targetManaDeltaOverride: gameMode === 'can-cup' ? (targetDamageOverride ? -targetDamageOverride : 0) : undefined,

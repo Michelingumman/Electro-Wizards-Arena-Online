@@ -22,7 +22,7 @@ function roomRules(party: Party) {
     tips: [
       'Svara ja eller nej. Gissa hur många som svarar ja, inklusive dig.',
       'När alla har svarat visas antalet ja. Alla som är närmast får 1 poäng.',
-      'I lagspel räknas lagets snittgissning, avrundad till närmaste heltal.',
+      'I lagspel vinner det lag vars snitt är närmast. Bara siffran på skärmen avrundas.',
     ],
   };
   if (id === 'classic') {

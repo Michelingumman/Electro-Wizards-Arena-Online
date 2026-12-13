@@ -26,7 +26,8 @@ export function MoveEffects({ action }: { action: GameAction }) {
       segments.forEach((s,i) => {
         const from = seats.get(s.playerId);
         if (!from) return;
-        const ids = s.targetId && s.targetId !== s.playerId ? [s.targetId] : s.affectedPlayerIds ?? [];
+        const ids = s.cardType === 'roulette' && s.affectedPlayerIds ? s.affectedPlayerIds :
+          s.targetId && s.targetId !== s.playerId ? [s.targetId] : s.affectedPlayerIds ?? [];
         for (const id of new Set(ids)) {
           const to = seats.get(id);
           if (!to || from === to) continue;

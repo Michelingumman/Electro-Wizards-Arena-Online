@@ -28,6 +28,11 @@ export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Prop
   const winner = party.players.find(player => player.id === party.winner);
   const players = !finished ? party.players : id === 'classic' ? classicStandings(party.players)
     : afterskiStandings(party.players);
+  const primary = (p: Player) => (id === 'classic' ? p.score : p.drunkSeconds) ?? 0;
+  const runnerUp = players[1];
+  const tieBreak = finished && winner && runnerUp && primary(winner) === primary(runnerUp)
+    ? winner.manaIntake !== runnerUp.manaIntake ? 'Lägst berusning avgjorde' : 'Mest mana avgjorde'
+    : '';
   return <section key={party.status} className="deal-in mx-auto grid w-full max-w-md gap-5 p-5 text-center">
     {!finished ? <>
       <div className="room-invite">
@@ -67,6 +72,7 @@ export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Prop
       <div className="room-invite">
         <Trophy className="mx-auto mb-4 text-[var(--mode)]" size={32} strokeWidth={1.5} />
         <h2 className="display-text break-words text-4xl">{winner ? winner.name + ' vann!' : 'Oavgjort!'}</h2>
+        {tieBreak && <p className="mt-2 text-sm text-[var(--mode)]">{tieBreak}</p>}
       </div>}
     {(!finished || id !== 'can-cup') && <div className="text-left">
       <h3 className="eyebrow mb-3">{finished ? 'Resultat' : 'I rummet · ' + players.length}</h3>
@@ -74,6 +80,8 @@ export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Prop
       {players.map((p, index) => <div key={p.id} className="deal-in flex min-w-0 items-center gap-2 border-t border-white/10 py-2.5 text-sm">
         {p.isLeader && <Crown size={16} className="text-[var(--mode)]" aria-label="Värd"/>}
         <span className="flex-1 truncate">{p.name}{p.id === currentPlayer.id && ' (du)'}</span>
+        {tieBreak && winner && primary(p) === primary(winner) &&
+          <small className="text-white/75">{+p.manaIntake.toFixed(2)} ber. · {p.mana} mana</small>}
         {id === 'derby' && !!party.settings?.teamCount &&
           <small className="text-[var(--mode)]">{teamName(index, party.settings.teamCount)}</small>}
         {finished && <b>{id === 'classic' ? (p.score ?? 0) + ' p' : (p.drunkSeconds ?? 0).toFixed(1) + ' s'}</b>}

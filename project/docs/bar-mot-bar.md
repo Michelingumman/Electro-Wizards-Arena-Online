@@ -1,5 +1,7 @@
 # Bar mot bar
 
+[Se hur en match med sex AI-spelare slutade och vad vi ändrade efteråt.](speltest-sex-spelare.md)
+
 [Öppna spelet](https://game.adammichelin.dev/?spel=bar) på varsin mobil. En person skapar rummet och delar länken eller de två siffrorna. Värden väljer 2–6 barer. Ni behöver minst två personer i varje och kan vara upp till 30 totalt.
 
 Tryck på **Byt hit** om ni vill välja lag själva. Under **Ändra** väljer ni namn, färg och maskot. Om värden ändrar antalet lag fördelas alla på nytt.

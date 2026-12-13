@@ -23,6 +23,7 @@ export function QuizBoard({ party, me, onRematch }: Props) {
   const count = Object.keys(q.guesses).length;
   const team = q.teams[me.id];
   const finished = party.status === 'finished';
+  const question = 'Hur många här ' + prompts[q.deck[0]];
   const rows = [...new Set(party.players.map(p => q.teams[p.id] ?? p.id))].map(id => ({
     id, name: party.players.find(p => p.id === id)?.name ?? id, score: q.scores[id] ?? 0,
   })).sort((a,b) => b.score - a.score);
@@ -43,16 +44,17 @@ export function QuizBoard({ party, me, onRematch }: Props) {
         {team && ' · ' + team}</p>
       {finished && <TableMark mode="derby"/>}
       <h2 className="display-text mt-3 text-balance break-words text-4xl">{finished ?
-        leaders.length > 1 ? 'Delad seger!' : leaders[0].name + ' vann!' : 'Hur många här ' + prompts[q.deck[0]]}</h2>
+        leaders.length > 1 ? 'Delad seger!' : leaders[0].name + ' vann!' : question}</h2>
+      {finished && <p className="mt-3 text-sm text-white/80">{question}</p>}
     </div>
     {q.result ? <>
       <p className="reveal-count score-change" role="status">{q.yes} av {count} svarade ja</p>
       <div className="text-left">
-        <p className="mb-2 flex justify-between text-xs text-white/75"><span>{team ? 'Lag' : 'Spelare'}</span>Gissning · Poäng</p>
+        <p className="mb-2 flex justify-between text-xs text-white/75"><span>{team ? 'Lag' : 'Spelare'}</span>{team ? 'Lagsnitt' : 'Gissning'} · Poäng</p>
         {rows.map(r => <div key={r.id} className="flex items-center gap-3 border-t border-white/15 py-2">
           <strong className="flex-1 truncate">{r.name}{r.id === me.id && ' (du)'}</strong>
           {q.result?.winners.includes(r.id) && <span className="score-change text-lime-300">+1</span>}
-          <span>{q.result?.guesses[r.id] ?? '–'}</span><b className="w-12 text-right text-[var(--mode)]">{r.score} p</b>
+          <span>{q.result?.guesses[r.id]?.toLocaleString('sv-SE', { maximumFractionDigits: 2 }) ?? '–'}</span><b className="w-12 text-right text-[var(--mode)]">{r.score} p</b>
         </div>)}
       </div>
       {me.isLeader ? <Button disabled={busy} onClick={() => finished ? onRematch() : send({ type: 'next' })}>

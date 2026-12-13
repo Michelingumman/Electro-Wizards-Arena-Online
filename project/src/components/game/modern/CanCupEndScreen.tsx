@@ -82,7 +82,7 @@ export function CanCupEndScreen({ party, currentPlayer }: CanCupEndScreenProps) 
                   </p>
                   <div className="mt-0.5 flex items-center gap-2">
                     <span className="flex items-center gap-0.5 text-xs text-white/75">
-                      <Beer className="h-3 w-3" /> {sipsLeft} kvar
+                      <Beer className="h-3 w-3" /> {isFirstOut ? 'Ute' : sipsLeft + ' kvar'}
                     </span>
                     {water > 0 && (
                       <span className="flex items-center gap-0.5 text-[10px] text-cyan-300/60">

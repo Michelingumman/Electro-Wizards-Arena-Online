@@ -390,7 +390,8 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
               : who(p, t.captain) + ' låser svaret'}
       </small>
       {['who', 'count', 'lie'].includes(kind(b)) && (
-        <small>Gissa om {p.seating!.teams[source(b, i)].name}</small>
+          <small>{kind(b) === 'count' ? 'Hur många svarade ja i ' : 'Gissa om '}
+            {p.seating!.teams[source(b, i)].name}{kind(b) === 'count' && '?'}</small>
       )}
       <h2>{q.text}</h2>
       <div className={'bar-answers' + (q.options.length > 5 ? ' bar-many' : '')}>
@@ -405,7 +406,7 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
             >
               <i>{'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[v]}</i>
               <span>{q.excluded?.includes(v) ? 'Struken' : o}</span>
-              {!vote && !t.attacks.includes('fog') && <small>{n} röster</small>}
+              {!vote && !t.attacks.includes('fog') && <small>{n} {n === 1 ? 'röst' : 'röster'}</small>}
               {selected === v && <Check size={18} />}
             </button>
           );
@@ -479,15 +480,12 @@ function Receipt({ party: p, b, send, me }: GameProps) {
         {awards.map(([name, field]) => {
           const top = Math.max(...p.players.map((u) => b.stats[u.id][field]));
           if (!top) return null;
+          const names = p.players.filter((u) => b.stats[u.id][field] === top);
+          if (names.length > p.players.length / 2) return null;
           return (
             <p key={name}>
               {name} · {top}
-              <b>
-                {p.players
-                  .filter((u) => b.stats[u.id][field] === top)
-                  .map((u) => u.name)
-                  .join(', ')}
-              </b>
+              <b>{names.map((u) => u.name).join(', ')}</b>
             </p>
           );
         })}
@@ -534,11 +532,16 @@ function Reveal(props: GameProps) {
         <h3>{q.correct.map((k) => q.options[k]).join(' / ')}</h3>
         {!right && <p>Ert svar · {q.options[t.locked!] ?? 'Inget svar'}</p>}
         {q.bluff !== undefined && <p>Bluffen · {q.options[q.bluff]}</p>}
-        {t.trap && <b>De tog er bluff! +1 p</b>}
         {b.teams.map((pub, k) => (
           <p key={k}>
             {p.seating!.teams[k].name} · {pub.gain >= 0 ? '+' : ''}
             {pub.gain} p
+            {pub.trap && <small className="block">Lyckad bluff +1 p</small>}
+            {pub.bonus?.map(({ card, points }, n) => (
+              <small key={n} className="block">
+                {cards[card][0]} {points > 0 ? '+' : ''}{points} p
+              </small>
+            ))}
           </p>
         ))}
       </div>

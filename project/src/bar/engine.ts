@@ -59,6 +59,7 @@ type Pub = {
   locked?: number;
   fast?: boolean;
   gain: number;
+  bonus?: { card: Power; points: number }[];
   trap: boolean;
 };
 export type Bar = {
@@ -211,10 +212,12 @@ function serve(b: Bar, s: Setup, i: number, m: Send) {
     t.sent = choice;
     const q = standard(bank[choice]);
     if (custom) {
-      if (custom.length > 40 || q.options.some((v) => same(v) === same(custom)))
-        invalid('Välj en annan bluff.');
-      q.bluff = pick(q.options.map((_, n) => n).filter((n) => n !== q.correct[0]));
-      q.options[q.bluff] = custom;
+      if (custom.length > 40) invalid('Bluffen får vara högst 40 tecken.');
+      const existing = q.options.findIndex((v) => same(v) === same(custom));
+      if (q.correct.includes(existing)) invalid('Det är rätt svar. Skriv en bluff eller lämna tomt.');
+      // The captain can't see the distractors. Reuse a match without duplicating it.
+      q.bluff = existing >= 0 ? existing : pick(q.options.map((_, n) => n).filter((n) => !q.correct.includes(n)));
+      if (existing < 0) q.options[q.bluff] = custom;
     }
     other.question = q;
   } else if (serving(b)) {
@@ -291,6 +294,10 @@ function tally(b: Bar, s: Setup, players: Member[], now: number) {
 }
 function finish(b: Bar, s: Setup, now: number) {
   const base = final(b) ? 4 : 2;
+  const bonus = (team: Pub, card: Power, points: number) => {
+    (team.bonus ??= []).push({ card, points });
+    team.gain += points;
+  };
   for (const [i, t] of b.teams.entries()) {
     const q = t.question!,
       majority = popularity(t);
@@ -312,8 +319,8 @@ function finish(b: Bar, s: Setup, now: number) {
       b.stats[sender.captain].tricks++;
     }
     if (!right) {
-      if (sender.play === 'tip' && !t.counter) sender.gain++;
-      if (t.play === 'tip' && b.teams[target(b, i)].counter === 'mirror') b.teams[target(b, i)].gain++;
+      if (sender.play === 'tip' && !t.counter) bonus(sender, 'tip', 1);
+      if (t.play === 'tip' && b.teams[target(b, i)].counter === 'mirror') bonus(b.teams[target(b, i)], 'tip', 1);
     }
     let gain = right ? base : 0;
     if (t.play === 'double' && right) gain *= 2;
@@ -328,7 +335,9 @@ function finish(b: Bar, s: Setup, now: number) {
       Object.values(t.votes).every((v) => q.correct.includes(v))
     )
       gain++;
-    t.gain += gain;
+    const regular = right ? base : 0;
+    t.gain += regular;
+    if (t.play && gain !== regular) bonus(t, t.play, gain - regular);
   }
   for (const t of b.teams) t.score += t.gain;
   b.log.push({ title: rounds[b.round].title, points: b.teams.map((t) => t.gain) });

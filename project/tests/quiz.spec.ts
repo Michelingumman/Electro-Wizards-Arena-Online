@@ -4,6 +4,19 @@ import { quizMove, startQuiz, questionId } from '../src/utils/quiz';
 import { roomLimit } from '../src/config/modes';
 
 const people = Array.from({length: 30}, (_, i) => ({ id: 'guest' + i, name: 'S' + i } as Player));
+test('Six players – exact team averages separate close guesses and preserve genuine ties', () => {
+  const six = people.slice(0, 6);
+  function run(guesses: number[], yes: number) {
+    let q = startQuiz(six, 2);
+    for (const [i, guess] of guesses.entries())
+      q = quizMove(q, { type: 'vote', yes: i < yes, guess }, six[i].id, i === 0, six);
+    return q.result!;
+  }
+  const result = run([5,4,4,4,4,4], 6);
+  expect(result.guesses['Rävarna']).toBeCloseTo(13 / 3);
+  expect(result.winners).toEqual(['Rävarna']);
+  expect(run([3,5,4,4,4,4], 4).winners).toEqual(['Rävarna', 'Hajarna']);
+});
 test('Gissa gänget – 30 voters, individual ties, stale, duplicate and unauthorized moves', () => {
   expect(roomLimit('derby')).toBe(30);
   expect(roomLimit('can-cup')).toBe(10);

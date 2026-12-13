@@ -82,9 +82,10 @@ function reveal(q: Quiz): Quiz {
   for (const [id, n] of Object.entries(q.guesses)) (groups[q.teams[id] ?? id] ??= []).push(n);
   if (Object.keys(q.guesses).length < 2) throw new Error('Vänta på minst två svar.');
   const guesses = Object.fromEntries(Object.entries(groups).map(([id, values]) =>
-    [id, Math.round(values.reduce((a, b) => a + b, 0) / values.length)]));
+    [id, values.reduce((a, b) => a + b, 0) / values.length]));
+  // Compare exact team averages. Allow for floating-point noise on symmetric ties.
   const closest = Math.min(...Object.values(guesses).map(n => Math.abs(n - q.yes)));
-  const winners = Object.keys(guesses).filter(key => Math.abs(guesses[key] - q.yes) === closest);
+  const winners = Object.keys(guesses).filter(key => Math.abs(guesses[key] - q.yes) <= closest + 1e-10);
   const scores = { ...q.scores };
   for (const key of winners) scores[key] = (scores[key] ?? 0) + 1;
   return { ...q, scores, result: { guesses, winners } };

@@ -161,6 +161,78 @@ test('Classic – one round, score, duplicate name, reconnect and rematch', asyn
   await guest.close();
 });
 
+test('Afterski – six players see the actual roulette targets, capped refill and tie-break', async ({ page, browser }) => {
+  const { guest, code, start, ref, state } = await room(page, browser, 'Afterski');
+  const extra: Page[] = [];
+  for (const name of ['Lo','Ali','Mio','Bea']) {
+    const p = await browser.newPage({ viewport: { width: 320, height: 640 } });
+    extra.push(p);
+    await open(p, '/?kod=' + code, name);
+    await button(p, 'Gå med i rummet').click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  }
+  await start('shotgun');
+  await expect(extra[0].locator('.hand-card')).toHaveCount(4);
+  await expect.poll(() => extra[0].locator('.hand-card').evaluateAll(cards =>
+    cards.every(c => c.getBoundingClientRect().bottom <= innerHeight))).toBe(true);
+  await button(page, /Afterski-roulette/).click();
+  await button(page, 'Välj mål').click();
+  await button(page, /Noel/).click();
+  await expect(guest.getByRole('status')).toHaveText('Din tur');
+  const after = await state();
+  const affected = after.lastAction!.affectedPlayerIds!;
+  expect(new Set(affected).size).toBe(2);
+  const random = after.players.find(p => p.id === affected[1])!;
+  await expect(button(guest, 'Senaste draget')).toContainText('Noel och ' + random.name);
+  after.players[1].mana = 14;
+  await updateDoc(ref, { players: after.players });
+  await button(guest, /\+6 mana.*\+10 berusning/).click();
+  await expect(button(guest, 'Full mana')).toBeDisabled();
+  const { players } = await state();
+  players.forEach((p, i) => { p.manaIntake = i + 1; p.drunkSeconds = i === 5 ? 600 : 0; });
+  await updateDoc(ref, { players, status: 'finished', winner: players[0].id });
+  await expect(guest.getByText('Lägst berusning avgjorde')).toBeVisible();
+  await guest.screenshot({path:'test-results/afterski-tie.png',fullPage:true,animations:'disabled'});
+  await Promise.all([guest, ...extra].map(p => p.close()));
+});
+
+test('Bar – six small phones, boost and sabotage, the deciding point is explained', async ({page, browser}) => {
+  const { guest, code, ref, state } = await room(page, browser, 'Bar mot bar');
+  const phones = [page, guest];
+  for (const name of ['Lo','Ali','Mio','Bea']) {
+    const p = await browser.newPage({ viewport: { width: 320, height: 640 } });
+    phones.push(p);
+    await open(p, '/?kod=' + code, name);
+    await button(p, 'Gå med i rummet').click();
+    await expect(p.getByTestId('room-code')).toHaveText(code);
+  }
+  await expect(page.getByText('6 av 30 inne')).toBeVisible();
+  await button(page, 'Starta match').click();
+  await expect(button(page, 'Vi är redo')).toBeVisible();
+  const bar = (await state()).bar!;
+  bar.hand = ['short','safe','ice'];
+  for (const team of bar.teams) team.question = {
+    text: 'Vilken artist eller grupp förknippas med ”Shape of You”?',
+    options: ['Loreen','Ed Sheeran','Coldplay','Black Eyed Peas'], correct: [1],
+  };
+  await updateDoc(ref, { bar });
+  await button(page, /^Husets garanti$/).click();
+  await button(page, 'Spela Husets garanti').click();
+  await button(guest, /^Snabbkassa$/).click();
+  await button(guest, 'Spela Snabbkassa').click();
+  await button(page, 'Spara försvaret').click();
+  const small = phones[2];
+  await expect(small.getByRole('status')).toBeInViewport({ratio:1});
+  await expect(small.locator('.bar-answers button').last()).toBeInViewport({ratio:1});
+  await small.screenshot({path:'test-results/bar-small-six.png',animations:'disabled'});
+  await Promise.all(phones.map((p, i) => p.locator('.bar-answers button').nth(i % 2).click()));
+  await button(page, 'Lås lagets svar').click();
+  await button(guest, 'Lås lagets svar').click();
+  await expect(small.getByText('Husets garanti +1 p', {exact:true})).toBeVisible();
+  await small.screenshot({path:'test-results/bar-point.png',animations:'disabled'});
+  await Promise.all(phones.slice(1).map(p=>p.close()));
+});
+
 test('Afterski – ending on time card, custom limit', async ({ page, browser }) => {
   const { guest, start } = await room(page, browser, 'Afterski');
   await button(page, 'Inställningar').click();
@@ -227,6 +299,7 @@ test('Can Cup – custom capacity, confirmed hit and loss', async ({ page, brows
   await button(page, /Noel/).click();
   await button(guest, /Bekräfta/).click();
   await expect(guest.getByText('Du förlorade!')).toBeVisible();
+  await expect(guest.getByText('Ute', { exact: true })).toBeVisible();
   await expect(guest.getByText('1 tom burk')).toHaveCSS('opacity', '1');
   await expect(page.getByText(/Noel förlorade/)).toBeVisible();
   await guest.close();

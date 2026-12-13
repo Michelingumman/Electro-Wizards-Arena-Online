@@ -345,6 +345,8 @@
 }
 .bar-answers span {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .bar-answers i {
   color: var(--team);
@@ -590,6 +592,29 @@
   }
   .bar-room .tavern img {
     max-height: 90px;
+  }
+}
+@media (max-height: 760px), (max-width: 360px) {
+  .bar-clock {
+    margin-bottom: 0;
+  }
+  .bar-scene:has(.bar-answers) {
+    gap: 8px;
+  }
+  .bar-scene:has(.bar-answers) h2 {
+    font-size: 25px;
+  }
+  .bar-answers {
+    gap: 7px;
+  }
+  .bar-answers button {
+    gap: 7px;
+    padding: 8px 10px;
+    min-height: 48px;
+  }
+  .bar-effect {
+    padding: 4px 8px;
+    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

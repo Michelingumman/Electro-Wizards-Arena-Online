@@ -28,7 +28,6 @@ export function GameClassicUI({
   const turn = party.players.find(p => p.id === party.currentTurn);
   const round = 1 + Math.floor((party.turnsPlayed ?? 0) / party.players.length);
   const targeting = selectedCard?.requiresTarget && !isChallengeCard(selectedCard);
-  const manaLimit = party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA;
   return (
     <main className="classic-board mx-auto grid w-full max-w-2xl gap-4 p-4">
       <div className="flex items-center justify-between gap-2">
@@ -38,8 +37,7 @@ export function GameClassicUI({
           </p>
           <TurnStatus active={isCurrentTurn} label={isCurrentTurn ? 'Din tur' : turn?.name + ' spelar'} />
         </div>
-        <GameControls onDrink={onDrink} disabled={!isCurrentTurn || currentPlayer.mana >= manaLimit}
-          manaDrinkAmount={party.settings?.manaDrinkAmount ?? GAME_CONFIG.MANA_DRINK_AMOUNT} />
+        <GameControls onDrink={onDrink} disabled={!isCurrentTurn} player={currentPlayer} settings={party.settings} />
       </div>
       {targeting && <button className="arena-primary sticky top-0 z-10" onClick={() => setSelectedCard(null)}>
         Välj mål för {selectedCard.name} · Avbryt

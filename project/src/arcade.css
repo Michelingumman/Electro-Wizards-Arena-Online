@@ -59,6 +59,8 @@
   box-shadow:inset 0 3px #ffffff50, inset 0 -4px #130a3040, 0 4px #080718;
 }
 .arena-primary { color:#161329; min-height:50px; padding:6px; }
+.mana-refill.arena-secondary { padding:5px 10px; font-size:22px; min-height:50px; }
+.mana-refill small { font:600 12px/1.3 Manrope, sans-serif; }
 .arena-primary:active:not(:disabled) { transform:translateY(3px); box-shadow:inset 0 3px #0002; }
 .game-shell { isolation:isolate; background:radial-gradient(ellipse at 50% 32%,var(--wash),transparent 66%),#100e27; }
 .game-shell > .skyline { top:auto; height:clamp(230px,60vh,570px); opacity:.27; }
@@ -121,7 +123,7 @@
   --spread:clamp(60px,21vw,120px);
   --card-height:clamp(126px,19dvh,174px);
   position:relative; flex:none; margin:0 auto; width:100%;
-  height:calc(var(--card-height) + 32px); z-index:32;
+  height:calc(var(--card-height) + 42px); z-index:32;
 }
 .classic-board { max-width:min(100%,660px); min-height:calc(100dvh - 60px - var(--sat) - var(--sab)); grid-template-rows:auto auto 1fr auto; align-items:center; }
 .classic-board .card-fan { position:sticky; bottom:0; }
@@ -167,14 +169,14 @@
 .card-peek .arena-primary { background:var(--ink); }
 @keyframes draw-card { from { translate:0 65%; } }
 @media(max-height:700px) {
-  .card-fan { --card-height:116px; height:140px; }
+  .card-fan { --card-height:116px; height:156px; }
   .hand-card { gap:3px; padding-top:6px; }
   .hand-card .pixel { width:24px; }
   .hand-card strong { font-size:11.5px; }
   .card-peek { padding:13px; gap:8px; }
 }
 @media(max-height:490px) {
-  .card-fan { --card-height:85px; height:99px; }
+  .card-fan { --card-height:85px; height:112px; }
   .hand-card { --lean:calc(var(--offset) * 4deg); --lift:calc(var(--drop) * 5px); }
   .hand-card .pixel { display:none; }
   .card-peek { max-height:calc(100dvh - 125px); }

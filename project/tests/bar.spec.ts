@@ -27,6 +27,42 @@ function match(count = 4, teams = 2) {
   return { players, s, b, act, host };
 }
 
+test('A captain can claim an existing wrong answer as a bluff, but never the correct one', () => {
+  const { b, act, host } = match(6);
+  host({ type: 'force' });
+  host({ type: 'tick' }, 11000);
+  host({ type: 'tick' }, 16000);
+  host({ type: 'next' });
+  const t = b.teams[0];
+  const choice = t.menu[0].items[0];
+  const { right, wrong } = bank[choice];
+  const serve = (custom: string) => act(t.captain, { type: 'serve', choice, custom });
+  expect(() => serve(right.toUpperCase())).toThrow('rätt svar');
+  serve('  ' + wrong[0].toUpperCase() + '  ');
+  const q = b.teams[1].question!;
+  expect(q.options[q.bluff!]).toBe(wrong[0]);
+  expect(new Set(q.options).size).toBe(4);
+  act(b.teams[1].captain, { type: 'serve', choice: b.teams[1].menu[0].items[0] });
+  act('i1', { type: 'vote', value: q.bluff! });
+  host({ type: 'tick' }, 11000);
+  host({ type: 'tick' }, 16000);
+  expect(t.gain).toBe(1);
+  expect(t.trap).toBe(true);
+});
+
+test('A wrong answer with Husets garanti explains its point', () => {
+  const { b, host, act } = match(6);
+  b.hand = ['shot', 'safe', 'ice'];
+  host({ type: 'serve', card: 'safe' });
+  act('i1', { type: 'serve' });
+  host({ type: 'vote', value: (b.teams[0].question!.correct[0] + 1) % 4 });
+  host({ type: 'tick' }, 11000);
+  host({ type: 'tick' }, 16000);
+  expect(b.teams[0]).toMatchObject({ gain: 1, score: 1, bonus: [{ card: 'safe', points: 1 }] });
+  host({ type: 'next' });
+  expect(b.teams[0].bonus).toBeUndefined();
+});
+
 test('Equal turns, no duplicate facts, 2–6 teams including 30 players, timed fallback', () => {
   for (let n = 2; n <= 6; n++)
     for (let iter = 0; iter < 5; iter++) {

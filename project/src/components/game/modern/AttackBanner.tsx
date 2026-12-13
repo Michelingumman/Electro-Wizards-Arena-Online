@@ -42,14 +42,18 @@ export function AttackBanner({ lastAction, players, gameMode = 'afterski', pendi
     const includesAttacker = affectedIds.includes(attacker.id);
 
     let targetText = '';
-    if (affectedMany) {
+    if (primaryAction.cardType === 'roulette' && affectedIds.length) {
+        targetText = affectedIds.map(id => players.find(p => p.id === id)?.name ?? 'en spelare').join(' och ');
+    } else if (affectedMany) {
         targetText = includesAttacker ? 'alla' : 'alla andra';
     } else if (target && !isSelf) {
         targetText = target.name;
     } else if (affectedOthers.length === 1) {
         targetText = players.find(p => p.id === affectedOthers[0])?.name ?? '';
     }
-    const actionPrefix = attacker.name + (targetText ? magnitude(primaryAction).startsWith('−') ? ' träffade ' + targetText : ' valde ' + targetText : '');
+    const amount = magnitude(primaryAction);
+    const hit = amount.startsWith('−') || ['roulette', 'aoeDamage'].includes(primaryAction.cardType);
+    const actionPrefix = targetText ? attacker.name + (hit ? ' träffade ' : ' valde ') + targetText : attacker.name;
     const damageValue =
         typeof primaryAction.targetDamage === 'number'
             ? primaryAction.targetDamage
@@ -91,7 +95,7 @@ export function AttackBanner({ lastAction, players, gameMode = 'afterski', pendi
               <strong className="block truncate">{primaryAction.cardName}</strong>
               <span className="block truncate">{actionPrefix}</span>
             </span>
-            {magnitude(primaryAction) && <b className="hit-amount">{magnitude(primaryAction)}{isCanCup ? '' : ' mana'}</b>}
+            {amount && <b className="hit-amount">{amount}{isCanCup ? '' : ' mana'}</b>}
             <ChevronRight className="ml-auto" size={16} aria-hidden/>
         </button>
         <MoveEffects key={'trail-' + (lastAction.timestamp ?? lastAction.cardId)} action={lastAction}/>
@@ -100,7 +104,7 @@ export function AttackBanner({ lastAction, players, gameMode = 'afterski', pendi
             <p className="font-semibold">{actionPrefix}</p>
             <p className="text-sm text-white/80">{primaryAction.cardDescription}</p>
             <div className="flex gap-4 text-sm text-[var(--mode)]">
-                {damageValue !== null && <span>{damageLabel} {damageValue}</span>}
+                {amount && damageValue !== null && <span>{damageLabel} {damageValue}</span>}
                 {manaCost !== null && <span>{resourceLabel} {resourceValue}</span>}
             </div>
             {segmentRows.length > 1 && segmentRows.map(row => <div key={row.id} className="text-sm">

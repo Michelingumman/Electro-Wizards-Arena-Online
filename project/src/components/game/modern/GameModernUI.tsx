@@ -91,7 +91,6 @@ export function GameModernUI({
     const me = visiblePlayers.find(p => p.id === currentPlayer.id) ?? currentPlayer;
     const drunkThreshold = party.settings?.drunkThreshold ?? GAME_CONFIG.DRUNK_THRESHOLD;
     const drunkTimeLimitSeconds = party.settings?.drunkTimeLimitSeconds ?? GAME_CONFIG.DRUNK_TIME_LIMIT_SECONDS;
-    const manaDrinkAmount = party.settings?.manaDrinkAmount ?? GAME_CONFIG.MANA_DRINK_AMOUNT;
     const pendingChallenge = party.pendingChallenge;
     const canResolvePendingChallenge = Boolean(
         pendingChallenge &&
@@ -157,8 +156,7 @@ export function GameModernUI({
             {isAfterski && !pendingChallenge &&
                 <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2 px-3 text-xs text-[var(--mode)]">
                     <span>Berusning {me.manaIntake.toFixed(1)} · Gräns {+(drunkThreshold * 0.8).toFixed(2)}</span>
-                    <GameControls onDrink={onDrink} manaDrinkAmount={manaDrinkAmount}
-                        disabled={!isCurrentTurn || currentPlayer.mana >= (party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA)} />
+                    <GameControls onDrink={onDrink} player={currentPlayer} settings={party.settings} disabled={!isCurrentTurn} />
                 </div>}
             {pending && !blocked && onResolvePendingCanCupSips &&
               <div className="deal-in mx-auto w-full max-w-sm px-3">
