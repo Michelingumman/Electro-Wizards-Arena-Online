@@ -10,9 +10,11 @@ export const modes = [
     description: 'Skydda din burk' },
   { id: 'derby', title: 'Gissa gänget',
     description: 'Gissa hur många som svarar ja' },
+  { id: 'bar', title: 'Bar mot bar',
+    description: 'Quiz, bluffar och sabotage i lag' },
 ] as const;
 
-export const roomLimit = (mode?: GameMode) => mode === 'derby' ? 30 : GAME_CONFIG.MAX_PLAYERS;
+export const roomLimit = (mode?: GameMode) => mode === 'derby' || mode === 'bar' ? 30 : GAME_CONFIG.MAX_PLAYERS;
 
 export function getMode(id?: GameMode) {
   return modes.find(mode => mode.id === (id === 'modern' ? 'afterski' : id)) ?? modes[0];

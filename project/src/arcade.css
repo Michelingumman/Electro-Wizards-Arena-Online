@@ -3,6 +3,13 @@
 [data-mode=afterski] { --mode:#83edff; --surface:#152140; --wash:#294d82; }
 [data-mode=can-cup] { --mode:#ffd06b; --surface:#261934; --wash:#653047; }
 [data-mode=derby] { --mode:#ff9bd1; --surface:#271836; --wash:#592e71; }
+[data-mode=bar] { --mode:#ffca68; --surface:#211433; --wash:#5d3267; }
+@media(max-height:700px) and (max-width:839px) {
+  .home-screen .arena-hero { height:92px }
+  .home-screen .mode-list { gap:4px }
+  .home-screen .mode-choice { padding-block:4px }
+  .home-screen .arena-form { gap:7px }
+}
 .pixel { width: 36px; height: auto; flex: none; filter: drop-shadow(0 3px #090823); }
 .home-screen { --gold:#ffda69; padding: 0; align-items:start; background:#100e27; }
 .arena-home { position:relative; isolation:isolate; }

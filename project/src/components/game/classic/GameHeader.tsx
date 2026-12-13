@@ -10,12 +10,13 @@ import { GameSettings } from './GameSettings';
 
 interface GameHeaderProps {
   party: Party;
+  currentPlayer: { id: string };
   isLeader: boolean;
   onLeaveParty: () => void;
   onUpdateSettings: (settings: SettingsData) => Promise<void>;
 }
 
-export function GameHeader({ party, isLeader, onLeaveParty, onUpdateSettings }: GameHeaderProps) {
+export function GameHeader({ party, currentPlayer, isLeader, onLeaveParty, onUpdateSettings }: GameHeaderProps) {
   const [reading, setReading] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const { title, id } = getMode(party.gameMode);
@@ -31,11 +32,13 @@ export function GameHeader({ party, isLeader, onLeaveParty, onUpdateSettings }: 
           <RuleList party={party}/>
         </ArenaDialog>}
       </>}
-      {party.gameMode !== 'derby' && <GameSettings isLeader={isLeader} onSave={onUpdateSettings} />}
+      {party.gameMode !== 'derby' && party.gameMode !== 'bar' && <GameSettings isLeader={isLeader} onSave={onUpdateSettings} />}
       <button className="arena-icon" aria-label="Lämna rummet"
         onClick={() => party.status === 'playing' ? setLeaving(true) : onLeaveParty()}><LogOut size={18}/></button>
       {leaving && <ArenaDialog title="Lämna matchen?" onDismiss={() => setLeaving(false)}>
-        <p>Din plats försvinner när du lämnar.</p>
+        <p>{party.gameMode === 'bar' && party.seating?.teams.some(t => t.ids.length === 2 && t.ids.includes(currentPlayer.id))
+          ? 'Din bar får bara en spelare kvar. Alla går tillbaka till lobbyn och resultatet försvinner.'
+          : 'Din plats försvinner när du lämnar.'}</p>
         <Button onClick={() => setLeaving(false)}>Spela vidare</Button>
         <Button variant="secondary" onClick={onLeaveParty}>Lämna matchen</Button>
       </ArenaDialog>}

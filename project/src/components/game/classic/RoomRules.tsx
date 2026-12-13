@@ -7,6 +7,16 @@ function roomRules(party: Party) {
   const settings = { ...defaults, ...party.settings };
   const minutes = (settings.drunkTimeLimitSeconds ?? 600) / 60;
   const tie = 'Vid lika vinner lägst berusning, sedan mest mana.';
+  if (id === 'bar') return {
+    summary: '8 rundor · 2–6 barer · Flest poäng vinner',
+    tips: [
+      'Ni spelar samtidigt. Kaptenen väljer vad nästa bar får och låser ert svar. Ny kapten varje runda.',
+      'Rösta själv i 10 sekunder. Prata sedan i 15. Vid timeout gäller flest röster, översta alternativet vid lika. Inga svar ger noll.',
+      'Rätt ger 2 poäng, i finalen 4. En lyckad bluff ger 1 extra. Välj ett spelkort per runda. Försvara er mot sabotage två gånger per match.',
+      'Vid personfrågor röstar ni om er själva först. Alla delade förstaplatser godkänns. I blindtestet beskriver kaptenen ordet utan att säga det eller de förbjudna orden.',
+      'Använd smeknamn och skriv inget känsligt. Alla skålar är frivilliga. Alkoholfritt går lika bra.',
+    ],
+  };
   if (id === 'derby') return {
     summary: '5 frågor · Närmast får poäng',
     tips: [

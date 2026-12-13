@@ -1,5 +1,11 @@
 // One unit is one pixel. Adjacent runs of the same colour share an SVG path.
 const tiles = {
+  bar: [
+    '...wwwwwww...aa.','..wpppppppw.aa..','..wwwwwwwwwaw...','...wppppppaw....',
+    '....wpwwpaw.....','.....wppaw......','......waw.......','.......w........',
+    '....y..w..a.....','...yyy.w.aaa....','....y..w..a.....','.......w........',
+    '.....wwwww......','....aaaaaaa.....',
+  ],
   classic: [
     'ww............ww','waw..........waw','waaw........waaw','.waaw......waaw.',
     '..waaw....waaw..','...waaw..waaw...','....waawwaaw....','.....waawa......',

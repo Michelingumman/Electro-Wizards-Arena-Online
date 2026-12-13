@@ -22,7 +22,7 @@ export function Home() {
   const [inviteId, setInviteId] = useState(params.get('r'));
   const [joining, setJoining] = useState(params.has('kod'));
   const [name, setName] = useState(localStorage.getItem('playerName') ?? '');
-  const [mode, setMode] = useState<GameMode>(params.get('spel') === 'gissa' ? 'derby' : 'classic');
+  const [mode, setMode] = useState<GameMode>(params.get('spel') === 'bar' ? 'bar' : params.get('spel') === 'gissa' ? 'derby' : 'classic');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(joining && !code ? 'Ogiltig länk. Skriv två siffror.' : '');
   const { createParty, joinParty } = usePartyActions();
@@ -88,7 +88,7 @@ export function Home() {
               }}
               placeholder="Två siffror" autoComplete="off" maxLength={GAME_CONFIG.PARTY_CODE_LENGTH} required />
           </label> : <fieldset>
-            <legend className="mode-label">Välj spel <span>2–{roomLimit(mode)} spelare · En mobil var</span></legend>
+            <legend className="mode-label">Välj spel <span>{mode === 'bar' ? 4 : 2}–{roomLimit(mode)} spelare · En mobil var</span></legend>
             <div className="mode-list">
               {modes.map(({ id, title, description }) => (
                 <button type="button" className="mode-choice" data-mode={id} key={id}

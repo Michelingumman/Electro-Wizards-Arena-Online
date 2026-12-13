@@ -1,7 +1,7 @@
 import type { Quiz } from '../utils/quiz';
 import { CardBase } from './cards';
 
-export type GameMode = 'classic' | 'modern' | 'afterski' | 'can-cup' | 'derby';
+export type GameMode = 'classic' | 'modern' | 'afterski' | 'can-cup' | 'derby' | 'bar';
 
 // 'modern' is kept for backward compatibility with existing parties.
 export const isAfterskiMode = (gameMode?: GameMode | null): boolean =>
@@ -147,6 +147,9 @@ export interface Party {
   expiresAt?: number;
   inviteId?: string;
   quiz?: Quiz | null;
+  bar?: import('../bar/engine').Bar | null;
+  barVotes?: import('../bar/ballots').Ballot[];
+  seating?: import('../bar/teams').Setup;
 }
 
 export interface GameAction extends GameActionSegment {

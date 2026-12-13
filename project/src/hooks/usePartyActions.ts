@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { balance, seat, removeSeat, canPlay } from '../bar/teams';
 import { doc, runTransaction, deleteField } from 'firebase/firestore';
 import { auth, db, serverNow } from '../lib/firebase';
 import { Party, Player, GameMode, GameSettings } from '../types/game';
@@ -27,7 +28,7 @@ function createPlayer({ id, name }: Identity, mode: GameMode, isLeader: boolean,
   return {
     id, name, isLeader,
     mana: settings.initialMana, score: 0, manaIntake: 0, drunkSeconds: 0, isDrunk: false,
-    cards: mode === 'derby' ? [] : generateInitialCards(mode),
+    cards: mode === 'derby' || mode === 'bar' ? [] : generateInitialCards(mode),
     ...(mode === 'can-cup' && {
       canCup: { sipsLeft: settings.canCupSipsPerCan ?? GAME_CONFIG.CAN_CUP_SIPS_PER_CAN, waterSips: 0, emptyCans: 0 },
     }),
@@ -65,6 +66,7 @@ export function usePartyActions() {
         const party: Omit<Party, 'id'> = {
           code: batch[index], inviteId, gameMode, status: 'waiting', leaderId: player.id, currentTurn: player.id,
           players: [createPlayer(player, gameMode, true)], settings: defaults,
+          ...(gameMode === 'bar' && { seating: balance([player]) }),
           expiresAt: renew(),
         };
         tx.set(rooms[index].ref, party);
@@ -92,7 +94,9 @@ export function usePartyActions() {
         throw new Error('Namnet är upptaget. Välj ett annat smeknamn.');
       }
       const joined = createPlayer(player, party.gameMode ?? 'classic', false, party.settings);
-      tx.update(ref, { players: [...party.players, joined], expiresAt: renew() });
+      const seating = party.seating;
+      if (seating) seat(seating, joined.id);
+      tx.update(ref, { players: [...party.players, joined], expiresAt: renew(), ...(seating && {seating}) });
       return room;
     }, { maxAttempts: 12 });
   }, []);
@@ -148,6 +152,24 @@ export function usePartyActions() {
       }
       if (party.leaderId === playerId) players[0].isLeader = true;
       const leaderId = players.find(p => p.isLeader)?.id ?? players[0].id;
+      if (party.gameMode === 'bar' && party.seating) {
+        const seating = party.seating;
+        const i = seating.teams.findIndex(t => t.ids.includes(playerId));
+        const position = seating.teams[i]?.ids.indexOf(playerId) ?? -1;
+        removeSeat(seating, playerId);
+        const bar = party.bar;
+        if (bar && canPlay(seating) && position >= 0) {
+          const { departure, final } = await import('../bar/engine');
+          const { readVotes } = await import('../bar/ballots');
+          readVotes(bar, seating, party.barVotes);
+          departure(bar, seating, players, playerId, i, position, serverNow());
+          tx.update(ref, { players, leaderId, currentTurn: leaderId, seating, bar, barVotes: [],
+            status: final(bar) && bar.stage === 'result' ? 'finished' : 'playing' });
+        } else {
+          tx.update(ref, {players, leaderId, currentTurn: leaderId, seating, bar:null, barVotes:[], status:'waiting'});
+        }
+        return;
+      }
       const challenge = party.pendingChallenge;
       const interrupted = party.currentTurn === playerId || challenge?.duelistOneId === playerId ||
         challenge?.duelistTwoId === playerId || party.pendingCanCupFollowUp?.responderId === playerId;

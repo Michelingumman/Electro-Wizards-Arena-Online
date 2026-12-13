@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useGameStore } from '../store/gameStore';
 import { Card, Party, PendingCanCupFollowUp, PendingCanCupReplacementChoice, PendingCanCupSipResolution, GameSettings } from '../types/game';
@@ -19,6 +19,8 @@ import { GameClassicUI } from '../components/game/classic/GameClassicUI';
 import { GameModernUI } from '../components/game/modern/GameModernUI';
 import { isCanCupNoSetupChallengeCard, isCanCupReactionChallengeCard } from '../utils/canCupChallengeHelpers';
 import { isChallengeCard } from '../utils/challengeCard';
+
+const BarRoom = lazy(() => import('../bar/BarRoom'));
 
 export function Game() {
   const { partyId = '' } = useParams<{ partyId: string }>();
@@ -81,7 +83,7 @@ export function Game() {
   const isCurrentTurn = Boolean(party?.currentTurn === currentPlayer?.id);
   const isLeader = Boolean(currentPlayer?.isLeader);
   const gameMode = party?.gameMode || 'classic';
-  const usesArenaLayout = gameMode !== 'classic' && gameMode !== 'derby';
+  const usesArenaLayout = gameMode !== 'classic' && gameMode !== 'derby' && gameMode !== 'bar';
   const pendingCanCupSipForCurrentPlayer: PendingCanCupSipResolution | null = currentPlayer
     ? party?.pendingCanCupSips?.[currentPlayer.id] ?? null
     : null;
@@ -407,7 +409,11 @@ export function Game() {
       {notice && <div role="alert" className="fixed inset-x-4 top-14 z-[210] mx-auto max-w-md rounded-xl bg-rose-950 p-3 text-center text-white">{notice}</div>}
 
       <GameHeader {...props} />
-      {gameMode === 'derby' && party.quiz && party.status !== 'waiting'
+      {gameMode === 'bar'
+        ? <Suspense fallback={<p className="text-center p-8">Öppnar baren…</p>}>
+            <BarRoom party={party} me={currentPlayer}/>
+          </Suspense>
+        : gameMode === 'derby' && party.quiz && party.status !== 'waiting'
         ? <QuizBoard key={party.quiz.id} party={party} me={currentPlayer} onRematch={handleStartGame} />
         : party.status !== 'playing' ? <GameStatus {...props} /> : gameMode === 'classic' ? (
         <GameClassicUI {...props} />

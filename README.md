@@ -4,6 +4,8 @@
 
 The arena uses React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Everyone joins from their own phone. Classic Duel, Afterski Arena and Can Cup support 2–10 players. [Gissa gänget](https://game.adammichelin.dev/?spel=gissa) supports 2–30 players, playing individually or in 2–6 teams.
 
+[Bar mot bar](https://game.adammichelin.dev/?spel=bar) · [Spelregler, test och frågebank](project/docs/bar-mot-bar.md). Four to thirty players in two to six teams share an eight-round pub quiz. Use nicknames and avoid sensitive text. The room contents are readable under the project's current Firestore rules.
+
 ## Local development
 
 Use Node 22, Java 21 or newer and the Firebase CLI (`npm install --global firebase-tools`). Run these commands from the repository root.

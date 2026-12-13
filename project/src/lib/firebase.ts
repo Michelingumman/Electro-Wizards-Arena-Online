@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore, collection, doc, setDoc, deleteDoc, getDocFromServer, serverTimestamp } from 'firebase/firestore';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 
 export const localArena = import.meta.env.DEV && import.meta.env.MODE === 'arena';
@@ -72,6 +72,25 @@ export async function initServerTimeOffset(): Promise<void> {
 }
 
 /** Returns local time adjusted by the Firebase server offset. */
+// Sample the shared clock once in the lobby when RTDB sync is disabled.
+let sampled = false;
+export async function syncBarClock() {
+  if (sampled || isRtdbTimeSyncEnabled || localArena) return;
+  sampled = true;
+  const ref = doc(collection(db, '_timeSync'));
+  const start = Date.now();
+  try {
+    await setDoc(ref, { time: serverTimestamp() });
+    const ack = Date.now();
+    const stamp = (await getDocFromServer(ref)).data()?.time?.toMillis();
+    if (Number.isFinite(stamp) && ack - start < 3000) _serverOffset = stamp - (start + ack) / 2;
+  } catch {
+    sampled = false;
+  } finally {
+    await deleteDoc(ref).catch(() => undefined);
+  }
+}
+
 export function serverNow(): number {
   return Date.now() + _serverOffset;
 }
