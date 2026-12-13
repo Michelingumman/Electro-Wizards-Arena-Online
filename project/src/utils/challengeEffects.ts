@@ -1,6 +1,5 @@
 import { Card } from '../types/game';
 import { EffectType } from '../types/cards';
-import { GAME_CONFIG } from '../config/gameConfig';
 export interface ChallengeOutcome {
   winner: {
     type: EffectType;
@@ -50,7 +49,7 @@ export function applyChallengeEffect(
   player: { mana: number; manaIntake?: number },
   effect: { type: EffectType; value: number },
   maxMana: number,
-  card: Card,
+  _card: Card,
   allPlayers?: { id: string; mana: number; manaIntake?: number }[],
   targetSelection?: string
 ): { mana: number; manaIntake: number } {
@@ -62,6 +61,8 @@ export function applyChallengeEffect(
   console.debug(`Applying challenge effect: ${effect.type} with value: ${effect.value}`);
 
   switch (effect.type) {
+    case 'null':
+      break;
     case 'heal':
       result.mana = Math.min(maxMana, result.mana + effect.value);
       console.debug(`Healed player to ${result.mana} mana`);

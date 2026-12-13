@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { Home } from './pages/Home';
-import { Game } from './pages/Game';
 import { initServerTimeOffset } from './lib/firebase';
+
+const Game = lazy(() => import('./pages/Game').then(module => ({ default: module.Game })));
+const PubDerby = lazy(() => import('./pages/PubDerby'));
 
 function App() {
   useEffect(() => {
@@ -11,12 +14,17 @@ function App() {
 
   return (
     <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <div className="min-h-screen min-h-[100dvh] bg-gray-900 text-white">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/game/:partyId" element={<Game />} />
-        </Routes>
-      </div>
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-screen min-h-[100dvh] bg-[var(--felt)] text-[var(--paper)]">
+          <Suspense fallback={<div className="arena-night" role="status">Laddar arenan…</div>}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/game/:partyId" element={<Game />} />
+              <Route path="/pubderbyt" element={<PubDerby />} />
+            </Routes>
+          </Suspense>
+        </div>
+      </MotionConfig>
     </Router>
   );
 }

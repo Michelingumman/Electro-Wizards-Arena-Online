@@ -16,7 +16,6 @@ export function ModernYourStats({
     isCurrentTurn,
     drunkThreshold = GAME_CONFIG.DRUNK_THRESHOLD,
     onDrink,
-    manaDrinkAmount
 }: ModernYourStatsProps) {
     const isDrunk = player.isDrunk || false;
     const drunkPercent = Math.min(100, Math.floor((player.manaIntake / drunkThreshold) * 100));

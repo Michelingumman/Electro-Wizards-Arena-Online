@@ -1,9 +1,15 @@
 import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
-import { getAuth } from 'firebase/auth';
-import { getDatabase, ref, onValue } from 'firebase/database';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { connectAuthEmulator, getAuth } from 'firebase/auth';
 
-const firebaseConfig = {
+export const localArena = import.meta.env.DEV && import.meta.env.MODE === 'arena';
+
+const firebaseConfig = localArena ? {
+  projectId: 'demo-electro-arena',
+  apiKey: 'demo-key',
+  appId: 'demo-electro-arena',
+  databaseURL: undefined,
+} : {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
@@ -16,8 +22,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
-export const rtdb = getDatabase(app);
-const isRtdbTimeSyncEnabled = import.meta.env.VITE_ENABLE_RTDB_TIME_SYNC === 'true';
+if (localArena) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
+const isRtdbTimeSyncEnabled = !localArena && import.meta.env.VITE_ENABLE_RTDB_TIME_SYNC === 'true';
 
 // ─── Server Clock Sync ────────────────────────────────────────────
 let _serverOffset = 0;
@@ -40,7 +49,8 @@ export async function initServerTimeOffset(): Promise<void> {
   }
 
   try {
-    const offsetRef = ref(rtdb, '.info/serverTimeOffset');
+    const { getDatabase, ref, onValue } = await import('firebase/database');
+    const offsetRef = ref(getDatabase(app), '.info/serverTimeOffset');
     onValue(
       offsetRef,
       (snap) => {

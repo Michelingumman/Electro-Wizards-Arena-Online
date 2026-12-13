@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, GameActionSegment, Party, PendingCanCupFollowUp, Player, GameMode, isAfterskiMode } from '../../../types/game';
 import { ModernPlayerAvatar } from './ModernPlayerAvatar';
-import { animate, AnimatePresence, motion, useMotionValue } from 'framer-motion';
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from 'framer-motion';
+import { TableMark } from '../../ui/TableMark';
 import { Sword, X } from 'lucide-react';
 import { GAME_CONFIG } from '../../../config/gameConfig';
 import {
@@ -49,16 +50,16 @@ function getOpponentAngle(index: number, count: number): number {
 // Returns {x, y} as fractions of halfWidth/halfHeight from center (-1 to 1)
 function getCanCupOpponentPositions(count: number, tightLayout = false): { x: number; y: number }[] {
     switch (count) {
-        case 1: return [{ x: 0, y: tightLayout ? -0.70 : -0.66 }];
+        case 1: return [{ x: 0, y: tightLayout ? -0.57 : -0.60 }];
         case 2: return [
-            { x: tightLayout ? -0.74 : -0.72, y: tightLayout ? -0.34 : -0.30 },
-            { x: tightLayout ? 0.74 : 0.72, y: tightLayout ? -0.34 : -0.30 },
+            { x: -0.55, y: tightLayout ? -0.34 : -0.30 },
+            { x: 0.55, y: tightLayout ? -0.34 : -0.30 },
         ];
         case 3: return [
             // 4 players total: opponent 1 left, opponent 2 right, opponent 3 top-center
-            { x: tightLayout ? -0.78 : -0.78, y: tightLayout ? 0.06 : -0.02 },
-            { x: tightLayout ? 0.78 : 0.78, y: tightLayout ? 0.06 : -0.02 },
-            { x: 0.0, y: tightLayout ? -0.74 : -0.62 },
+            { x: -0.55, y: tightLayout ? 0.06 : -0.02 },
+            { x: 0.55, y: tightLayout ? 0.06 : -0.02 },
+            { x: 0.0, y: -0.62 },
         ];
         case 4: return [
             // 5 players total: opponent 1 bottom-left, opponent 2 bottom-right, opponent 3 top-left, opponent 4 top-right
@@ -94,7 +95,7 @@ function getCanCupOpponentPositions(count: number, tightLayout = false): { x: nu
 
 function getCanCupUserPosition(opponentCount: number, tightLayout = false): { x: number; y: number } {
     if (opponentCount >= 4) return { x: 0, y: tightLayout ? 0.66 : 0.84 };
-    if (opponentCount === 3) return { x: 0, y: tightLayout ? 0.74 : 0.87 };
+    if (opponentCount === 3) return { x: 0, y: 0.62 };
     if (opponentCount === 1) return { x: 0, y: tightLayout ? 0.55 : 0.60 };
     return { x: 0, y: tightLayout ? 0.60 : 0.68 };
 }
@@ -190,26 +191,6 @@ export function ArenaCircle({
     const [arenaBounds, setArenaBounds] = useState({ width: 360, height: 360 });
 
     const maxMana = settings?.maxMana ?? GAME_CONFIG.MAX_MANA;
-    const decayRate = settings?.manaIntakeDecayRate ?? GAME_CONFIG.MANA_INTAKE_DECAY_RATE;
-
-    const intakeSnapshotRef = useRef<Map<string, number>>(new Map());
-    const drunkSecondsSnapshotRef = useRef<Map<string, number>>(new Map());
-    const snapshotTimeRef = useRef<number>(Date.now());
-    const [tickNow, setTickNow] = useState(Date.now());
-
-    const intakeKey = players.map((player) => `${player.id}:${player.manaIntake}:${player.drunkSeconds ?? 0}`).join('|');
-
-    useEffect(() => {
-        intakeSnapshotRef.current = new Map(players.map((player) => [player.id, player.manaIntake || 0]));
-        drunkSecondsSnapshotRef.current = new Map(players.map((player) => [player.id, player.drunkSeconds || 0]));
-        snapshotTimeRef.current = Date.now();
-        setTickNow(Date.now());
-    }, [intakeKey]);
-
-    useEffect(() => {
-        const timer = setInterval(() => setTickNow(Date.now()), 1000);
-        return () => clearInterval(timer);
-    }, []);
 
     useEffect(() => {
         const element = layoutRef.current;
@@ -236,24 +217,6 @@ export function ArenaCircle({
         return () => window.removeEventListener('resize', updateBounds);
     }, []);
 
-    const getProjectedIntake = (player: Player) => {
-        const baseIntake = intakeSnapshotRef.current.get(player.id) ?? player.manaIntake ?? 0;
-        if (baseIntake <= 0 || decayRate <= 0) return 0;
-        const elapsedSec = (tickNow - snapshotTimeRef.current) / 1000;
-        return Math.max(0, baseIntake - (decayRate / 60) * elapsedSec);
-    };
-
-    const getProjectedDrunkSeconds = (player: Player) => {
-        const baseDrunkSeconds = drunkSecondsSnapshotRef.current.get(player.id) ?? player.drunkSeconds ?? 0;
-        const projectedIntake = getProjectedIntake(player);
-        const projectedIsDrunk = projectedIntake >= drunkThreshold * 0.8;
-        if (!projectedIsDrunk) {
-            return Math.max(0, baseDrunkSeconds);
-        }
-        const elapsedSec = (tickNow - snapshotTimeRef.current) / 1000;
-        return Math.max(0, baseDrunkSeconds + elapsedSec);
-    };
-
     const BOX_WIDTH = Math.max(260, arenaBounds.width - (useCanCupPlacement ? 4 : 14));
     const BOX_HEIGHT = Math.max(220, arenaBounds.height - (useCanCupPlacement ? 6 : 20));
     const canCupTopInset = useCanCupPlacement
@@ -278,7 +241,7 @@ export function ArenaCircle({
         ? rawRadiusY * canCupSpreadY
         : rawRadiusY * spreadFactor) * (pendingChallenge ? 0.86 : 1);
     const centerGap = pendingChallenge ? 28 : (useCanCupPlacement ? 24 : 12);
-    const arenaYOffset = pendingChallenge ? (useCanCupPlacement ? 8 : 52) : (useCanCupPlacement ? 0 : 72);
+    const arenaYOffset = 0;
 
     const spreadFromCenter = (point: { x: number; y: number }) => ({
         x: point.x,
@@ -325,7 +288,18 @@ export function ArenaCircle({
         return idx >= 0 ? spreadFromCenter(angleToXY(getAngle(idx, total - 1), radiusX, radiusY)) : null;
     };
 
-    const actionSegments: GameActionSegment[] = lastAction
+    const reducedMotion = useReducedMotion();
+    const actionId = lastAction?.timestamp ?? lastAction?.cardId;
+    const inChallenge = Boolean(pendingChallenge);
+    const [visibleAction, setVisibleAction] = useState<typeof actionId>();
+    useEffect(() => {
+        if (!actionId || reducedMotion || inChallenge) return;
+        setVisibleAction(actionId);
+        const timeout = setTimeout(() => setVisibleAction(undefined), 1350);
+        return () => clearTimeout(timeout);
+    }, [actionId, reducedMotion, inChallenge]);
+
+    const actionSegments: GameActionSegment[] = lastAction && !pendingChallenge && visibleAction === actionId
         ? (lastAction.segments?.length ? lastAction.segments : [lastAction])
         : [];
     const getSegmentPalette = (segmentIndex: number) => {
@@ -542,19 +516,20 @@ export function ArenaCircle({
         ? 'bg-black/70 border border-amber-400/50 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
         : 'bg-black/70 border border-red-500/40 shadow-[0_0_12px_rgba(239,68,68,0.5)]';
 
+    const { startX, startY, endX, endY } = primaryActionLine?.geometry ?? {};
     useEffect(() => {
-        if (!primaryActionLine || !lastAction) return;
-        if (isCanCup) {
+        if (startX == null || startY == null || endX == null || endY == null || !actionId) return;
+        if (isCanCup || reducedMotion) {
             setShowProjectile(false);
             return;
         }
 
-        projX.set(primaryActionLine.geometry.startX);
-        projY.set(primaryActionLine.geometry.startY);
+        projX.set(startX);
+        projY.set(startY);
         setShowProjectile(true);
 
-        const ctrlX = animate(projX, primaryActionLine.geometry.endX, { duration: 0.45, ease: 'easeInOut' });
-        const ctrlY = animate(projY, primaryActionLine.geometry.endY, { duration: 0.45, ease: 'easeInOut' });
+        const ctrlX = animate(projX, endX, { duration: 0.45, ease: 'easeInOut' });
+        const ctrlY = animate(projY, endY, { duration: 0.45, ease: 'easeInOut' });
 
         const timer = setTimeout(() => setShowProjectile(false), 500);
         return () => {
@@ -563,12 +538,8 @@ export function ArenaCircle({
             clearTimeout(timer);
         };
     }, [
-        isCanCup,
-        lastAction?.cardId,
-        primaryActionLine?.geometry.endX,
-        primaryActionLine?.geometry.endY,
-        primaryActionLine?.geometry.startX,
-        primaryActionLine?.geometry.startY,
+        isCanCup, reducedMotion,
+        actionId, startX, startY, endX, endY,
         projX,
         projY,
     ]);
@@ -576,20 +547,12 @@ export function ArenaCircle({
     const floatingDamage = isCanCup ? null : (primaryActionLine?.value ?? null);
 
     const challengeOwnerName = pendingChallenge
-        ? players.find((player) => player.id === pendingChallenge.playerId)?.name ?? 'player'
-        : '';
-    const pendingCanCupFollowUpResponderName = pendingCanCupFollowUp
-        ? players.find((player) => player.id === pendingCanCupFollowUp.responderId)?.name ?? 'player'
+        ? players.find((player) => player.id === pendingChallenge.playerId)?.name ?? 'spelare'
         : '';
     const isPendingCanCupFollowUpChooser = Boolean(
         pendingCanCupFollowUp &&
         pendingCanCupFollowUp.responderId === currentPlayer.id
     );
-    const pendingCanCupFollowUpPrompt = pendingCanCupFollowUp
-        ? isPendingCanCupFollowUpChooser
-            ? `You got hit. Pick someone else to take ${pendingCanCupFollowUp.sipCount} sip${pendingCanCupFollowUp.sipCount === 1 ? '' : 's'}.`
-            : `Waiting for ${pendingCanCupFollowUpResponderName} to pass on ${pendingCanCupFollowUp.sipCount} sip${pendingCanCupFollowUp.sipCount === 1 ? '' : 's'}.`
-        : '';
     const isCurrentPlayerSelfTargetable = Boolean(
         selectedCard?.requiresTarget &&
         selectedCard.canTargetSelf &&
@@ -637,7 +600,7 @@ export function ArenaCircle({
             return `${duelistOneName} utmanar ${duelistTwoName} att läsa...`;
         }
         if (isFlamingoChallenge) {
-            return `Alla utom ${challengeOwnerName}`;
+            return 'Alla deltar';
         }
         if (isCategoryChallenge || (isCircleChallenge && !hasExplicitDuelists)) {
             return categoryLabel ? `Kategori: ${categoryLabel}` : 'Kategori-runda (alla)';
@@ -654,11 +617,11 @@ export function ArenaCircle({
     const reactionWinnerId = reactionState?.winnerId;
     const reactionLoserId = reactionState?.loserId;
     const reactionWinnerName = reactionWinnerId
-        ? players.find((player) => player.id === reactionWinnerId)?.name ?? 'Winner'
-        : 'Winner';
+        ? players.find((player) => player.id === reactionWinnerId)?.name ?? 'Vinnare'
+        : 'Vinnare';
     const reactionRows = reactionDuelistIds.map((duelistId) => ({
         id: duelistId,
-        name: players.find((player) => player.id === duelistId)?.name ?? 'Duelist',
+        name: players.find((player) => player.id === duelistId)?.name ?? 'Spelare',
         time: typeof reactionTimes[duelistId] === 'number' ? reactionTimes[duelistId] : null,
     }));
 
@@ -705,9 +668,7 @@ export function ArenaCircle({
         };
     }, [
         isReactionChallengeCard,
-        reactionState?.phase,
-        reactionState?.countdownStartedAt,
-        reactionState?.greenAt,
+        reactionState,
     ]);
 
     useEffect(() => {
@@ -756,6 +717,38 @@ export function ArenaCircle({
             setSubmittingReactionDismiss(false);
         }
     };
+
+    const compact = total >= 5 || arenaBounds.height < (total === 2 ? 330 : 430) || Boolean(selectedCard || pendingCanCupFollowUp);
+    if (compact && !pendingChallenge) {
+        const choosing = isPendingCanCupFollowUpChooser || Boolean(selectedCard?.requiresTarget);
+        return (
+            <div ref={layoutRef} className="seat-grid min-h-0 h-full overflow-y-auto p-2">
+                <div className="mx-auto grid min-h-full max-w-2xl grid-cols-2 content-center gap-2 sm:grid-cols-3">
+                    {players.map(player => {
+                        const self = player.id === currentPlayer.id;
+                        const protectedPlayer = isUntargetablePlayer(player);
+                        const pick = choosing && (self ? isCurrentPlayerSelfTargetable : !protectedPlayer);
+                        const stats = player.canCup;
+                        const due = pendingCanCupSips?.[player.id];
+                        const time = Math.floor(player.drunkSeconds ?? 0);
+                        return (
+                            <button key={player.id} disabled={!pick} onClick={() => onTargetSelect?.(player.id)}
+                                className="choice min-w-0 text-left !text-xs" data-target={pick} data-current={player.id === currentTurn}>
+                                <strong className="mb-1 block truncate text-sm">{self && 'Du · '}{player.name}</strong>
+                                {isCanCup && stats ? <>
+                                    <span className="text-[var(--mode)]">{stats.sipsLeft} kvar · {stats.emptyCans} tomma</span>
+                                    <span className="block text-white/75">{stats.waterSips} vatten {protectedPlayer && '· Skyddad'} {due && '· −' + due.totalSips}</span>
+                                </> : <>
+                                    <span className="text-[var(--mode)]">{player.mana} mana · {Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')}</span>
+                                    <span className="block text-white/75">{player.manaIntake.toFixed(1)} i berusning</span>
+                                </>}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div
@@ -876,7 +869,7 @@ export function ArenaCircle({
                         <motion.div
                             className="absolute z-40 pointer-events-none"
                             style={{ x: projX, y: projY, translateX: '-50%', translateY: '-50%' }}
-                            initial={{ scale: 0, opacity: 0 }}
+                            initial={{ scale: .94, opacity: .6 }}
                             animate={{ scale: 1, opacity: 1 }}
                             exit={{ scale: 2, opacity: 0 }}
                             transition={{ duration: 0.15 }}
@@ -929,88 +922,39 @@ export function ArenaCircle({
                     )}
                 </AnimatePresence>
 
-                <AnimatePresence>
-                    {pendingCanCupFollowUp && !pendingChallenge && (
-                        <motion.div
-                            key={`follow-up-prompt-${pendingCanCupFollowUp.createdAt}`}
-                            className="absolute left-1/2 top-1/2 z-[38] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                            initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                        >
-                            <div className={`max-w-[240px] rounded-2xl border px-4 py-3 text-center backdrop-blur-sm ${isPendingCanCupFollowUpChooser
-                                ? 'border-cyan-300/55 bg-cyan-950/80 shadow-[0_0_28px_rgba(34,211,238,0.24)]'
-                                : 'border-amber-300/45 bg-amber-950/75 shadow-[0_0_24px_rgba(245,158,11,0.2)]'
-                                }`}>
-                                <p className={`text-[10px] font-semibold uppercase tracking-[0.14em] ${isPendingCanCupFollowUpChooser ? 'text-cyan-100/85' : 'text-amber-100/80'}`}>
-                                    {isPendingCanCupFollowUpChooser ? 'Pass it on' : 'Pending response'}
-                                </p>
-                                <p className={`mt-1 text-sm font-semibold ${isPendingCanCupFollowUpChooser ? 'text-cyan-50' : 'text-amber-50'}`}>
-                                    {pendingCanCupFollowUpPrompt}
-                                </p>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
 
                 <AnimatePresence>
                     {pendingChallenge && (
                         <div className="absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
                             <motion.div
                                 key={`challenge-${pendingChallenge.card.id}`}
-                                className={`pointer-events-auto w-[calc(100vw-64px)] max-w-[236px] rounded-2xl border px-3 py-3 text-left backdrop-blur-sm ${isReactionChallengeCard
-                                    ? 'border-amber-200/75 bg-gradient-to-br from-[#2f1802]/95 via-[#8f500a]/45 to-[#3a1304]/95 shadow-[0_0_42px_rgba(245,158,11,0.62)]'
-                                    : gameMode === 'can-cup'
-                                        ? 'border-cyan-400/40 bg-cyan-950/70 shadow-[0_0_25px_rgba(8,145,178,0.25)]'
-                                        : 'border-purple-400/40 bg-purple-950/75 shadow-[0_0_25px_rgba(147,51,234,0.25)]'
-                                    }`}
+                                className="challenge-panel pointer-events-auto"
                                 initial={{ opacity: 0, scale: 0.9 }}
                                 animate={{ opacity: 1, scale: 1 }}
                                 exit={{ opacity: 0, scale: 0.9 }}
                                 onClick={canResolvePendingChallenge && !isReactionChallengeCard ? onChallengeCardClick : undefined}
+                                role={canResolvePendingChallenge && !isReactionChallengeCard ? 'button' : undefined}
+                                tabIndex={canResolvePendingChallenge && !isReactionChallengeCard ? 0 : undefined}
+                                onKeyDown={e => {
+                                    if (canResolvePendingChallenge && !isReactionChallengeCard && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onChallengeCardClick?.(); }
+                                }}
                             >
-                                {isReactionChallengeCard && (
-                                    <>
-                                        <div className="pointer-events-none absolute right-3 top-2 h-8 w-8 rounded-full bg-amber-300/30 blur-md animate-pulse" />
-                                        <div className="pointer-events-none absolute left-4 top-4 h-2 w-2 rounded-full bg-yellow-100/90 shadow-[0_0_10px_rgba(253,224,71,0.85)]" />
-                                        <div className="pointer-events-none absolute right-8 bottom-4 h-1.5 w-1.5 rounded-full bg-amber-100/90 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
-                                    </>
-                                )}
-                                <p className={`text-xs uppercase tracking-wider ${isReactionChallengeCard
-                                    ? 'text-amber-100/90'
-                                    : gameMode === 'can-cup'
-                                        ? 'text-cyan-200/80'
-                                        : 'text-purple-200/80'
-                                    }`}>
-                                    {isReactionChallengeCard ? 'Legendary Challenge' : 'Challenge card'}
-                                </p>
-                                <h3 className="mt-0.5 text-base font-semibold text-white truncate">{pendingChallenge.card.name}</h3>
-                                <p className={`mt-0.5 text-[11px] font-semibold tracking-wide ${isReactionChallengeCard
-                                    ? 'text-amber-100'
-                                    : gameMode === 'can-cup'
-                                        ? 'text-cyan-100/90'
-                                        : 'text-purple-200/90'
-                                    }`}>
-                                    {challengeParticipantsLabel}
-                                </p>
-                                <p className={`mt-1 text-xs leading-relaxed line-clamp-3 whitespace-pre-line ${isReactionChallengeCard
-                                    ? 'text-amber-50/90'
-                                    : gameMode === 'can-cup'
-                                        ? 'text-cyan-50/80'
-                                        : 'text-purple-100/80'
-                                    }`}>
+                                <p className="eyebrow">{isReactionChallengeCard ? 'Reaktionsduell' : 'Utmaning'}</p>
+                                <h3 className="display-text mt-3 text-3xl">{pendingChallenge.card.name}</h3>
+                                <p className="text-sm font-bold text-[var(--mode)]">{challengeParticipantsLabel}</p>
+                                <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-white/85">
                                     {pendingChallenge.card.description}
                                 </p>
                                 {isReactionChallengeCard && (
                                     <div className="mt-2">
                                         <p className="mb-1 text-center text-[10px] font-semibold uppercase tracking-[0.1em] text-amber-100/90">
                                             {reactionPhaseLabel === 'waiting'
-                                                ? 'Both duelists must accept'
+                                                ? 'Båda måste acceptera'
                                                 : reactionPhaseLabel === 'countdown'
-                                                    ? 'Countdown active'
+                                                    ? 'Nedräkning'
                                                     : reactionPhaseLabel === 'green'
-                                                        ? 'Green light - tap now'
-                                                        : 'Resolved'}
+                                                        ? 'Grönt ljus'
+                                                        : 'Avgjord'}
                                         </p>
                                         <div className="flex items-center justify-center gap-2.5">
                                             <span className={`h-4 w-4 rounded-full border ${isRedLit ? 'bg-red-500 border-red-200 shadow-[0_0_10px_rgba(239,68,68,0.75)]' : 'bg-gray-700/70 border-gray-500/60'}`} />
@@ -1024,29 +968,29 @@ export function ArenaCircle({
                                                         type="button"
                                                         onClick={handleReactionReadyClick}
                                                         disabled={isCurrentPlayerReactionReady || submittingReactionReady}
-                                                        className="w-full rounded-lg border border-amber-200/45 bg-amber-500/90 px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                                                        className="arena-primary"
                                                     >
-                                                        {isCurrentPlayerReactionReady ? 'Accepted - waiting for opponent' : (submittingReactionReady ? 'Setting ready...' : 'Accept Duel')}
+                                                        {isCurrentPlayerReactionReady ? 'Väntar på motståndaren' : (submittingReactionReady ? 'Sparar…' : 'Acceptera duell')}
                                                     </button>
                                                 ) : (
-                                                    <p className="text-center text-[11px] text-amber-100/90">Waiting for duelists to accept</p>
+                                                    <p className="text-center text-[11px] text-amber-100/90">Väntar på deltagarna</p>
                                                 )}
                                             </div>
                                         )}
                                         {reactionPhaseLabel === 'countdown' && (
-                                            <p className="mt-2 text-center text-[11px] font-semibold text-amber-100">Get ready...</p>
+                                            <p className="mt-2 text-center text-[11px] font-semibold text-amber-100">Gör dig redo…</p>
                                         )}
                                         {reactionPhaseLabel === 'green' && (
                                             <div className="mt-2">
                                                 <button
                                                     type="button"
                                                     onClick={handleReactionPressClick}
-                                                    disabled={!isCurrentPlayerReactionDuelist || submittingReactionPress}
-                                                    className="w-full rounded-lg border border-emerald-200/45 bg-emerald-500/90 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                                                    disabled={!isCurrentPlayerReactionDuelist || submittingReactionPress || reactionTimes[currentPlayer.id] !== undefined}
+                                                    className="w-full rounded-lg border border-emerald-200/45 bg-emerald-700 px-3 py-5 text-lg font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
                                                 >
                                                     {isCurrentPlayerReactionDuelist
-                                                        ? (submittingReactionPress ? 'Submitting...' : 'TAP NOW')
-                                                        : 'Duelists only'}
+                                                        ? (submittingReactionPress || reactionTimes[currentPlayer.id] !== undefined ? 'Tid registrerad' : 'TRYCK NU')
+                                                        : 'Endast deltagare'}
                                                 </button>
                                             </div>
                                         )}
@@ -1074,11 +1018,11 @@ export function ArenaCircle({
                                                         type="button"
                                                         onClick={handleReactionDismissClick}
                                                         disabled={submittingReactionDismiss}
-                                                        className="w-full rounded-lg border border-amber-200/45 bg-amber-500/90 px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                                                        className="arena-primary"
                                                     >
                                                         <span className="inline-flex items-center gap-1.5">
                                                             <X className="h-3.5 w-3.5" />
-                                                            {submittingReactionDismiss ? 'Closing results...' : 'Press to continue'}
+                                                            {submittingReactionDismiss ? 'Avslutar…' : 'Fortsätt'}
                                                         </span>
                                                     </button>
                                                 ) : (
@@ -1090,37 +1034,21 @@ export function ArenaCircle({
                                         )}
                                     </div>
                                 )}
-                                <div className="mt-2 flex items-center justify-between text-xs">
-                                    <span className="rounded-full border border-blue-400/40 bg-blue-950/50 px-2 py-0.5 text-blue-200">
-                                        {gameMode === 'can-cup'
-                                            ? `Cost ${pendingChallenge.card.sipCost ?? pendingChallenge.card.manaCost ?? 0} sip${(pendingChallenge.card.sipCost ?? pendingChallenge.card.manaCost ?? 0) === 1 ? '' : 's'}`
-                                            : `Mana ${pendingChallenge.card.manaCost ?? 0}`}
-                                    </span>
-                                    <span className={gameMode === 'can-cup' ? 'text-cyan-50/80' : 'text-purple-100/80'}>
-                                        {isReactionChallengeCard
-                                            ? (reactionPhaseLabel === 'green'
-                                                ? 'Green! Duelists tap now'
-                                                : reactionPhaseLabel === 'countdown'
-                                                    ? 'Countdown running...'
-                                                    : reactionPhaseLabel === 'resolved'
-                                                        ? (canResolvePendingChallenge ? 'Press X to continue' : `${challengeOwnerName} visar resultaten`)
-                                                        : 'Accept duel to start')
-                                            : canResolvePendingChallenge
-                                                ? 'Tap to resolve'
-                                                : `${challengeOwnerName} is resolving`}
-                                    </span>
-                                </div>
+                                {!isReactionChallengeCard && <div className="mt-5">
+                                    {canResolvePendingChallenge ? <span className="arena-primary">Tryck för att avgöra</span>
+                                        : <span className="text-sm text-[var(--mode)]">{challengeOwnerName} avgör</span>}
+                                </div>}
                             </motion.div>
                         </div>
                     )}
                 </AnimatePresence>
 
                 {
-                    opponents.map((player, index) => {
+                    !pendingChallenge && opponents.map((player, index) => {
                         const pos = useCanCupPlacement && canCupOpponentPositions[index]
                             ? canCupPosToCoord(canCupOpponentPositions[index])
                             : spreadFromCenter(angleToXY(getAngle(index, total - 1), radiusX, radiusY));
-                        const projectedIntake = getProjectedIntake(player);
+                        const projectedIntake = player.manaIntake;
                         return (
                             <motion.div
                                 key={player.id}
@@ -1131,14 +1059,9 @@ export function ArenaCircle({
                                     translateX: '-50%',
                                     translateY: '-50%',
                                 }}
-                                initial={{ scale: 0, opacity: 0 }}
+                                initial={{ scale: .94, opacity: .6 }}
                                 animate={{ scale: 1, opacity: 1 }}
-                                transition={{
-                                    type: 'spring',
-                                    stiffness: 260,
-                                    damping: 20,
-                                    delay: 0.1 + index * 0.08,
-                                }}
+                                transition={{ duration: .22, delay: index * .04 }}
                             >
                                 <ModernPlayerAvatar
                                     player={player}
@@ -1155,7 +1078,7 @@ export function ArenaCircle({
                                     isDrunk={gameMode === 'can-cup' ? false : projectedIntake >= drunkThreshold * 0.8}
                                     drunkThreshold={drunkThreshold}
                                     projectedManaIntake={projectedIntake}
-                                    drunkSeconds={getProjectedDrunkSeconds(player)}
+                                    drunkSeconds={player.drunkSeconds ?? 0}
                                     drunkTimeLimitSeconds={drunkTimeLimitSeconds}
                                     maxMana={maxMana}
                                     onSelect={isPendingCanCupFollowUpChooser
@@ -1171,7 +1094,7 @@ export function ArenaCircle({
                     })
                 }
 
-                <motion.div
+                {!pendingChallenge && <motion.div
                     className="absolute z-20"
                     style={{
                         left: (useCanCupPlacement ? canCupPosToCoord(canCupUserPos ?? { x: 0, y: 0.82 }).x : youPos.x) + halfX,
@@ -1179,18 +1102,18 @@ export function ArenaCircle({
                         translateX: '-50%',
                         translateY: '-50%',
                     }}
-                    initial={{ scale: 0, opacity: 0 }}
+                    initial={{ scale: .94, opacity: .6 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.05 }}
+                    transition={{ duration: .22 }}
                 >
                     <ModernPlayerAvatar
                         player={currentPlayer}
                         isCurrentTurn={isCurrentTurn}
                         isTargetable={isCurrentPlayerSelfTargetable}
-                        isDrunk={gameMode === 'can-cup' ? false : getProjectedIntake(currentPlayer) >= drunkThreshold * 0.8}
+                        isDrunk={gameMode === 'can-cup' ? false : currentPlayer.manaIntake >= drunkThreshold * 0.8}
                         drunkThreshold={drunkThreshold}
-                        projectedManaIntake={getProjectedIntake(currentPlayer)}
-                        drunkSeconds={getProjectedDrunkSeconds(currentPlayer)}
+                        projectedManaIntake={currentPlayer.manaIntake}
+                        drunkSeconds={currentPlayer.drunkSeconds ?? 0}
                         drunkTimeLimitSeconds={drunkTimeLimitSeconds}
                         maxMana={maxMana}
                         onSelect={isCurrentPlayerSelfTargetable ? () => onTargetSelect(currentPlayer.id) : undefined}
@@ -1200,18 +1123,19 @@ export function ArenaCircle({
                         pendingCanCupSip={pendingCanCupSips?.[currentPlayer.id]}
                         compact={useCompactAvatars}
                     />
-                </motion.div>
+                </motion.div>}
             </div>
 
-            {!lastAction && !pendingChallenge && !pendingCanCupFollowUp && (
+            {!actionLineItems.length && !pendingChallenge && !pendingCanCupFollowUp && (
                 <motion.div
                     className="absolute inset-0 flex items-center justify-center pointer-events-none"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    transition={{ delay: 0.5 }}
+                    transition={{ delay: reducedMotion ? 0 : .3 }}
                 >
-                    <span className="text-base text-gray-500 font-medium" style={{ marginTop: OFFSET_Y }}>
-                        {isCurrentTurn ? 'Your turn - play a card!' : 'Waiting...'}
+                    <span className="table-prompt" style={{ marginTop: OFFSET_Y }}>
+                        {total < 4 && <TableMark mode={gameMode}/>}
+                        {isCurrentTurn && total < 4 && 'Välj ett kort'}
                     </span>
                 </motion.div>
             )}

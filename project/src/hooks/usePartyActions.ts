@@ -1,304 +1,146 @@
 import { useCallback } from 'react';
-import { collection, addDoc, doc, runTransaction } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { doc, runTransaction, deleteField } from 'firebase/firestore';
+import { auth, db, serverNow } from '../lib/firebase';
 import { Party, Player, GameMode, GameSettings } from '../types/game';
 import { generateInitialCards } from '../utils/cardGeneration';
+import { classicAfterDeparture } from '../utils/matchRules';
 import { generatePartyCode } from '../utils/party';
 import { GAME_CONFIG } from '../config/gameConfig';
-import { auth } from '../lib/firebase';
 
-const createInitialPlayer = (
-  player: Pick<Player, 'id' | 'name'>,
-  gameMode: GameMode,
-  isLeader: boolean,
-  initialMana: number
-): Player => {
-  const basePlayer: Player = {
-    ...player,
-    mana: initialMana,
-    manaIntake: 0,
-    drunkSeconds: 0,
-    isDrunk: false,
-    cards: generateInitialCards(gameMode),
-    isLeader,
-  };
+export const defaults: GameSettings = {
+  maxMana: GAME_CONFIG.MAX_MANA,
+  manaDrinkAmount: GAME_CONFIG.MANA_DRINK_AMOUNT,
+  initialMana: GAME_CONFIG.INITIAL_MANA,
+  drunkThreshold: GAME_CONFIG.DRUNK_THRESHOLD,
+  manaIntakeDecayRate: GAME_CONFIG.MANA_INTAKE_DECAY_RATE,
+  drunkTimeLimitSeconds: GAME_CONFIG.DRUNK_TIME_LIMIT_SECONDS,
+  canCupSipsPerCan: GAME_CONFIG.CAN_CUP_SIPS_PER_CAN,
+  canCupCansToWin: GAME_CONFIG.CAN_CUP_LIMIT,
+  classicRounds: GAME_CONFIG.CLASSIC_ROUNDS,
+};
 
-  if (gameMode !== 'can-cup') {
-    return basePlayer;
-  }
+type Identity = Pick<Player, 'id' | 'name'>;
 
+function createPlayer({ id, name }: Identity, mode: GameMode, isLeader: boolean, settings = defaults): Player {
   return {
-    ...basePlayer,
-    canCup: {
-      sipsLeft: GAME_CONFIG.CAN_CUP_SIPS_PER_CAN,
-      waterSips: 0,
-      emptyCans: 0,
-    },
+    id, name, isLeader,
+    mana: settings.initialMana, score: 0, manaIntake: 0, drunkSeconds: 0, isDrunk: false,
+    cards: generateInitialCards(mode),
+    ...(mode === 'can-cup' && {
+      canCup: { sipsLeft: settings.canCupSipsPerCan ?? GAME_CONFIG.CAN_CUP_SIPS_PER_CAN, waterSips: 0, emptyCans: 0 },
+    }),
   };
+}
+
+function requireHost(party: Party) {
+  if (auth.currentUser?.uid !== party.leaderId) throw new Error('Bara värden kan göra det.');
+}
+
+const clearActions = {
+  pendingChallenge: null, pendingCanCupSips: null,
+  pendingCanCupFollowUp: null, pendingCanCupReplacementChoice: null,
 };
 
 export function usePartyActions() {
-
-  const createParty = useCallback(async (
-    player: Pick<Player, 'id' | 'name'>,
-    gameMode: GameMode = 'classic'
-  ) => {
-    const code = generatePartyCode();
-
-    // Prepare initial party data with an empty partyId placeholder
-    const partyData: Omit<Party, 'id'> = {
-      code,
-      status: 'waiting',
-      gameMode,
-      players: [
-        createInitialPlayer(player, gameMode, true, GAME_CONFIG.INITIAL_MANA),
-      ],
-      currentTurn: player.id,
-      leaderId: player.id,
-      pendingChallenge: null,
-      pendingCanCupFollowUp: null,
-      pendingCanCupReplacementChoice: null,
-      settings: {
-        maxMana: GAME_CONFIG.MAX_MANA,
-        manaDrinkAmount: GAME_CONFIG.MANA_DRINK_AMOUNT,
-        initialMana: GAME_CONFIG.INITIAL_MANA,
-        drunkThreshold: GAME_CONFIG.DRUNK_THRESHOLD,
-        manaIntakeDecayRate: GAME_CONFIG.MANA_INTAKE_DECAY_RATE,
-        drunkTimeLimitSeconds: GAME_CONFIG.DRUNK_TIME_LIMIT_SECONDS,
-        canCupSipsPerCan: GAME_CONFIG.CAN_CUP_SIPS_PER_CAN,
-      },
-      drunkTimerLastSyncedAt: Date.now(),
-      expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
-    };
-
-    try {
-      // Add the party to the Firestore collection
-      const partyRef = await addDoc(collection(db, 'parties'), partyData);
-
-      console.log(`Party created successfully with ID: ${partyRef.id}`);
-      return partyRef.id;
-    } catch (error) {
-      console.error('usePartyActions.ts --> Error creating party:', error);
-      throw new Error('Failed to create party');
-    }
-  }, []);
-
-  const joinParty = useCallback(async (partyId: string, player: Pick<Player, 'id' | 'name'>) => {
-    const partyRef = doc(db, 'parties', partyId);
-
-    try {
-      await runTransaction(db, async (transaction) => {
-        const partyDoc = await transaction.get(partyRef);
-
-        if (!partyDoc.exists()) {
-          throw new Error('Party not found');
-        }
-
-        const party = partyDoc.data() as Party;
-
-        // Allow joining any party regardless of status for reconnection purposes
-        // Comment out the status check: if (party.status !== 'waiting') throw new Error('Game already started');
-
-        // Check if player with the same name already exists in the party
-        const existingPlayerWithSameName = party.players.find(p => p.name === player.name);
-
-        if (existingPlayerWithSameName) {
-          // If player with same name exists, update their ID but keep their existing stats
-          const updatedPlayers = party.players.map(p =>
-            p.name === player.name
-              ? { ...p, id: player.id } // Update the ID to the new session ID
-              : p
-          );
-
-          transaction.update(partyRef, {
-            players: updatedPlayers
-          });
-
-          return; // Exit early as we've updated the existing player
-        }
-
-        // Check if player with the same ID already exists
-        if (party.players.some(p => p.id === player.id)) {
-          // Player already in party with same ID - no need to update anything
-          return;
-        }
-
-        // Create a new player if the player doesn't exist in the party
-        const newPlayer = createInitialPlayer(
-          player,
-          party.gameMode ?? 'classic',
-          false,
-          party.settings?.initialMana ?? GAME_CONFIG.INITIAL_MANA
-        );
-
-        transaction.update(partyRef, {
-          players: [...party.players, newPlayer]
-        });
+  const createParty = useCallback(async (player: Identity, gameMode: GameMode = 'classic') => {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const code = generatePartyCode();
+      const ref = doc(db, 'parties', 'room-' + code);
+      const created = await runTransaction(db, async tx => {
+        if ((await tx.get(ref)).exists()) return false;
+        const party: Omit<Party, 'id'> = {
+          code, gameMode, status: 'waiting', leaderId: player.id, currentTurn: player.id,
+          players: [createPlayer(player, gameMode, true)], settings: defaults,
+          expiresAt: serverNow() + 7 * 86400000,
+        };
+        tx.set(ref, party);
+        return true;
       });
-
-      // Save the partyId and playerId to localStorage for session persistence
-      localStorage.setItem('partyId', partyId);
-      localStorage.setItem('playerId', player.id);
-
-      return partyId;
-    } catch (error) {
-      console.error('Error joining party:', error);
-      throw error;
+      if (created) return ref.id;
     }
+    throw new Error('Kunde inte hitta en ledig kod. Försök igen.');
   }, []);
 
-  const startGame = useCallback(async (partyId: string) => {
-    const partyRef = doc(db, 'parties', partyId);
-
-    try {
-      await runTransaction(db, async (transaction) => {
-        const partyDoc = await transaction.get(partyRef);
-
-        if (!partyDoc.exists()) {
-          throw new Error('Party not found');
-        }
-
-        const party = partyDoc.data() as Party;
-
-        if (party.status !== 'waiting') {
-          throw new Error('Game has already started');
-        }
-
-        if (party.players.length < 2) {
-          throw new Error('Not enough players to start');
-        }
-
-        // Randomize first turn
-        const firstPlayer = party.players[Math.floor(Math.random() * party.players.length)];
-
-        transaction.update(partyRef, {
-          status: 'playing',
-          currentTurn: firstPlayer.id,
-          drunkTimerLastSyncedAt: Date.now(),
-        });
-      });
-    } catch (error) {
-      console.error('Error starting game:', error);
-      throw error;
-    }
-  }, []);
-
-  const leaveParty = useCallback(async (partyId: string, playerId: string, isIntentionalLeave: boolean = false) => {
-    const partyRef = doc(db, 'parties', partyId);
-
-    try {
-      await runTransaction(db, async (transaction) => {
-        const partyDoc = await transaction.get(partyRef);
-
-        if (!partyDoc.exists()) return;
-
-        const party = partyDoc.data() as Party;
-        const isLeader = party.leaderId === playerId;
-
-        // If leader is intentionally leaving, delete the party
-        if (isLeader && isIntentionalLeave) {
-          // If leader intentionally leaves, delete the party
-          transaction.delete(partyRef);
-          return;
-        }
-
-        // For non-leader players or non-intentional disconnects
-        // We simply remove the player from active players list but keep their data
-        // This will allow them to rejoin with the same name later
-
-        // If it's the leaving player's turn, move to next player
-        if (party.currentTurn === playerId) {
-          const currentIndex = party.players.findIndex(p => p.id === playerId);
-          const nextPlayer = party.players[(currentIndex + 1) % party.players.length];
-
-          // Update current turn to next player
-          transaction.update(partyRef, {
-            currentTurn: nextPlayer.id
-          });
-        }
-      });
-    } catch (error) {
-      console.error('Error leaving party:', error);
-      throw error;
-    }
-  }, []);
-
-  const updateGameSettings = useCallback(async (settings: GameSettings, partyId?: string) => {
-    try {
-      if (!partyId) {
-        throw new Error('Party ID is required to update settings');
+  const joinParty = useCallback(async (partyId: string, player: Identity) => {
+    const ref = doc(db, 'parties', partyId);
+    await runTransaction(db, async tx => {
+      const party = (await tx.get(ref)).data() as Party | undefined;
+      if (!party) throw new Error('Rummet finns inte längre.');
+      if (party.players.some(p => p.id === player.id)) return;
+      if (party.status !== 'waiting') throw new Error('Matchen har redan startat.');
+      if (party.players.length >= GAME_CONFIG.MAX_PLAYERS) throw new Error('Rummet är fullt.');
+      if (party.players.some(p => p.name.trim().toLowerCase() === player.name.toLowerCase())) {
+        throw new Error('Namnet är upptaget. Välj ett annat smeknamn.');
       }
-
-      const partyRef = doc(db, 'parties', partyId);
-
-      await runTransaction(db, async (transaction) => {
-        const partyDoc = await transaction.get(partyRef);
-
-        if (!partyDoc.exists()) {
-          throw new Error('Party not found');
-        }
-
-        // Get current party data to check if user is leader
-        const partyData = partyDoc.data() as Party;
-        const currentUserId = auth.currentUser?.uid;
-
-        // Only allow admin/leader to update settings
-        const isLeader = partyData.players.some(p => p.id === currentUserId && p.isLeader);
-        if (!isLeader) {
-          throw new Error('Only the party leader can update settings');
-        }
-
-        // Get current settings to merge with new settings
-        const currentSettings = partyData.settings || {
-          maxMana: GAME_CONFIG.MAX_MANA,
-          manaDrinkAmount: GAME_CONFIG.MANA_DRINK_AMOUNT,
-          initialMana: GAME_CONFIG.INITIAL_MANA,
-          drunkThreshold: GAME_CONFIG.DRUNK_THRESHOLD,
-          manaIntakeDecayRate: GAME_CONFIG.MANA_INTAKE_DECAY_RATE,
-          drunkTimeLimitSeconds: GAME_CONFIG.DRUNK_TIME_LIMIT_SECONDS,
-          canCupSipsPerCan: GAME_CONFIG.CAN_CUP_SIPS_PER_CAN,
-        };
-
-        // Merge current settings with new settings
-        const updatedSettings = {
-          ...currentSettings,
-          ...settings,
-        };
-
-        // Log the settings update for debugging
-        console.debug('Updating game settings:', {
-          current: currentSettings,
-          new: settings,
-          merged: updatedSettings
-        });
-
-        transaction.update(partyRef, {
-          settings: updatedSettings
-        });
-      });
-
-      return true;
-    } catch (error) {
-      console.error('Error updating game settings:', error);
-      throw error;
-    }
+      const joined = createPlayer(player, party.gameMode ?? 'classic', false, party.settings);
+      tx.update(ref, { players: [...party.players, joined] });
+    });
+    return partyId;
   }, []);
 
+  const startGame = useCallback(async (partyId: string, rematch = false) => {
+    const ref = doc(db, 'parties', partyId);
+    await runTransaction(db, async tx => {
+      const party = (await tx.get(ref)).data() as Party;
+      requireHost(party);
+      if (party.status !== (rematch ? 'finished' : 'waiting')) throw new Error('Matchen har redan startat.');
+      if (party.players.length < GAME_CONFIG.MIN_PLAYERS_TO_START) throw new Error('Minst två spelare behövs.');
+      const players = party.players.map(p =>
+        createPlayer(p, party.gameMode ?? 'classic', p.id === party.leaderId, party.settings));
+      const first = players[Math.floor(Math.random() * players.length)];
+      tx.update(ref, {
+        ...clearActions, players, currentTurn: first.id, status: 'playing', turnsPlayed: 0,
+        winner: null, lastAction: deleteField(), drunkTimerLastSyncedAt: serverNow(),
+      });
+    });
+  }, []);
 
+  const leaveParty = useCallback(async (partyId: string, playerId: string) => {
+    const ref = doc(db, 'parties', partyId);
+    await runTransaction(db, async tx => {
+      const party = (await tx.get(ref)).data() as Party | undefined;
+      if (!party || playerId !== auth.currentUser?.uid) return;
+      const index = party.players.findIndex(p => p.id === playerId);
+      if (index < 0) return;
+      const players = party.players.filter(p => p.id !== playerId);
+      if (!players.length) {
+        tx.delete(ref);
+        return;
+      }
+      if (party.leaderId === playerId) players[0].isLeader = true;
+      const leaderId = players.find(p => p.isLeader)?.id ?? players[0].id;
+      const challenge = party.pendingChallenge;
+      const interrupted = party.currentTurn === playerId || challenge?.duelistOneId === playerId ||
+        challenge?.duelistTwoId === playerId || party.pendingCanCupFollowUp?.responderId === playerId;
+      const pendingSips = { ...party.pendingCanCupSips };
+      delete pendingSips[playerId];
+      const waiting = players.length < 2;
+      if (waiting || interrupted) {
+        const owner = players.find(p => p.id === party.currentTurn);
+        const choice = party.pendingCanCupReplacementChoice;
+        if (owner && choice) owner.cards[choice.cardSlotIndex] = choice.options[0];
+      }
+      tx.update(ref, {
+        players, leaderId,
+        currentTurn: party.currentTurn === playerId ? players[index % players.length].id : party.currentTurn,
+        ...(!waiting && party.status === 'playing' && party.gameMode === 'classic'
+          ? classicAfterDeparture(party, players, index) : {}),
+        ...(interrupted || waiting ? clearActions : {}),
+        pendingCanCupSips: waiting ? null : pendingSips,
+        ...(waiting ? { status: 'waiting', winner: null, lastAction: deleteField() } : {}),
+      });
+    });
+  }, []);
 
+  const updateGameSettings = useCallback(async (settings: GameSettings, partyId: string) => {
+    const ref = doc(db, 'parties', partyId);
+    await runTransaction(db, async tx => {
+      const party = (await tx.get(ref)).data() as Party;
+      requireHost(party);
+      if (party.status !== 'waiting') throw new Error('Inställningarna är låsta under matchen.');
+      tx.update(ref, { settings: { ...defaults, ...party.settings, ...settings } });
+    });
+  }, []);
 
-
-
-
-
-
-
-
-  return {
-    createParty,
-    joinParty,
-    startGame,
-    leaveParty,
-    updateGameSettings
-  };
+  return { createParty, joinParty, startGame, leaveParty, updateGameSettings };
 }

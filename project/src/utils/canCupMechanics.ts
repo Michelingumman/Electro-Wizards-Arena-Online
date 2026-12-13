@@ -1,5 +1,7 @@
+import { isCanCupCircleChallengeCard, isCanCupRandomOpponentChallengeCard } from './canCupChallengeHelpers';
+import { isChallengeCard } from './challengeCard';
 import { GAME_CONFIG } from '../config/gameConfig';
-import { CanCupState, Player } from '../types/game';
+import { CanCupState, Card, Party, Player } from '../types/game';
 
 export interface SipResolution {
   appliedSips: number;
@@ -35,7 +37,7 @@ export const ensureCanCupState = (player: Player, sipsPerCan?: number): CanCupSt
     player.canCup.sipsLeft = normalizedSipsPerCan;
   }
   const legacyDeflectCharges = Math.max(0, Math.round(legacyCanCupState.deflectCharges ?? 0));
-  player.canCup.waterSips = Math.max(0, Math.round(player.canCup.waterSips ?? 0)) + legacyDeflectCharges;
+  player.canCup.waterSips = Math.min(5, Math.max(0, Math.round(player.canCup.waterSips ?? 0)) + legacyDeflectCharges);
   player.canCup.emptyCans = Math.max(0, Math.round(player.canCup.emptyCans ?? 0));
   delete legacyCanCupState.deflectCharges;
 
@@ -109,14 +111,14 @@ export const applyDirectSips = (
 export const getReducedTargetedSipCount = (
   _player: Player,
   sipCount: number,
-  _sipsPerCan?: number
+  sipsPerCan?: number
 ): number => {
-  return Math.max(0, Math.round(sipCount));
+  return Math.min(sanitizeSipsPerCan(sipsPerCan), Math.max(0, Math.round(sipCount)));
 };
 
 export const addWaterSips = (player: Player, amount: number, sipsPerCan?: number): CanCupState => {
   const state = ensureCanCupState(player, sipsPerCan);
-  state.waterSips = Math.max(0, state.waterSips + Math.max(0, Math.round(amount)));
+  state.waterSips = Math.min(5, state.waterSips + Math.max(0, Math.round(amount)));
   return state;
 };
 
@@ -167,3 +169,17 @@ export const getPlayersWithFewestEmptyCans = (players: Player[], sipsPerCan?: nu
   const minCans = Math.min(...players.map(p => p.canCup!.emptyCans));
   return players.filter(p => p.canCup!.emptyCans === minCans);
 };
+
+export function blockedCupCard(card: Card, player: Player, party: Party): string {
+  const capacity = sanitizeSipsPerCan(party.settings?.canCupSipsPerCan);
+  if (card.effect.type === 'canCupTopUp' && (player.canCup?.sipsLeft ?? capacity) >= capacity) return 'Burken är full';
+  if (card.effect.type === 'canCupGiveEmptyCan' && !player.canCup?.emptyCans) return 'Ingen tom burk';
+  if (card.effect.type === 'canCupWater' && (player.canCup?.waterSips ?? 0) >= 5) return 'Fullt vattenskydd';
+  const needsOpponent = (card.requiresTarget && !card.canTargetSelf) ||
+    isCanCupRandomOpponentChallengeCard(card) || isChallengeCard(card);
+  if (needsOpponent && !isCanCupCircleChallengeCard(card) &&
+    !party.players.some(p => p.id !== player.id && !p.effects?.some(e => e.type === 'untargetable' && e.duration > 0))) {
+    return 'Alla mål är skyddade';
+  }
+  return '';
+}

@@ -1,74 +1,70 @@
-import { Party, isAfterskiMode } from '../../../types/game';
+import { TableMark } from '../../ui/TableMark';
+import { useState } from 'react';
+import { Button } from '../../ui/Button';
+import { Copy, Crown, ChevronDown, Play, RotateCcw, Trophy } from 'lucide-react';
+import { getMode } from '../../../config/modes';
+import { Party, Player } from '../../../types/game';
+import { RuleList, RuleSummary } from './RoomRules';
+import { afterskiStandings, classicStandings } from '../../../utils/matchRules';
+import { CanCupEndScreen } from '../modern/CanCupEndScreen';
 
-interface GameStatusProps {
-  status: Party['status'];
-  winner: string | null | undefined;
-  players: Party['players'];
-  isLeader: boolean;
-  code: string;
-  gameMode?: Party['gameMode'];
-  showNoValidPlayersWarning?: boolean;
+interface Props {
+  party: Party;
+  currentPlayer: Player;
+  canStart: boolean;
+  onStartGame: () => Promise<void>;
 }
 
-export function GameStatus({ status, winner, players, isLeader, code, gameMode, showNoValidPlayersWarning }: GameStatusProps) {
-  if (status === 'finished') {
-    return (
-      <div className="text-center p-8 bg-purple-900/30 backdrop-blur-sm rounded-lg border border-purple-500/20">
-        <h3 className="text-2xl font-bold text-purple-100 mb-4">Game Over!</h3>
-        {winner && (
-          <p className="text-xl text-purple-200">
-            Winner: {players.find(p => p.id === winner)?.name}
-          </p>
-        )}
-        <p className="text-sm text-purple-300 mt-2">
-          {isAfterskiMode(gameMode)
-            ? 'A player exceeded the drunk-time limit.'
-            : 'The last wizard standing with mana!'}
-        </p>
+export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Props) {
+  const [copy, setCopy] = useState('Kopiera inbjudan');
+  const [starting, setStarting] = useState(false);
+  const finished = party.status === 'finished';
+  const { id } = getMode(party.gameMode);
+  const winner = party.players.find(player => player.id === party.winner);
+  const players = !finished ? party.players : id === 'classic' ? classicStandings(party.players)
+    : afterskiStandings(party.players);
+  return <section key={party.status} className="deal-in mx-auto grid w-full max-w-md gap-5 p-5 text-center">
+    {!finished ? <>
+      <div className="room-invite">
+        <TableMark mode={id}/>
+        <h2 className="eyebrow">Rumskod</h2>
+        <p data-testid="room-code" className="my-3 text-5xl font-semibold tabular-nums tracking-[.14em] pl-[.14em]">{party.code}</p>
+        <button className="inline-flex min-h-11 items-center gap-2 text-sm text-[var(--mode)]" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(location.origin + '/?kod=' + party.code);
+            setCopy('Länk kopierad!');
+          } catch { setCopy('Dela koden ' + party.code); }
+        }}><Copy size={16}/>{copy}</button>
       </div>
-    );
-  }
-
-  if (status === 'waiting') {
-    return (
-      <div className="text-center p-6 bg-purple-900/30 backdrop-blur-sm rounded-lg border border-purple-500/20 max-w-md w-full">
-        {players.length > 0 && (
-          <div className="mb-6 pb-6 border-b border-purple-500/10">
-            <p className="text-[10px] uppercase tracking-widest text-purple-400 font-bold mb-1">Room Code</p>
-            <div className="text-4xl font-black text-white tracking-[0.2em] font-mono bg-purple-950/40 py-3 rounded-xl border border-purple-500/20 shadow-inner">
-              {code || 'JOIN'}
-            </div>
-            <p className="text-[10px] text-purple-300/50 mt-2">Share this code with your friends</p>
-          </div>
-        )}
-        <p className="text-xl text-purple-200">
-          Waiting for {isLeader ? 'more players to join...' : 'the game to start...'}
-        </p>
-        <div className="mt-4 text-left">
-          <p className="text-xs uppercase tracking-wider text-purple-300/80 mb-2">
-            Players in room ({players.length})
-          </p>
-          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-            {players.map((player) => (
-              <div key={player.id} className="flex items-center justify-between rounded-lg bg-gray-900/40 border border-gray-700/40 px-3 py-2">
-                <span className="text-sm text-gray-100 truncate">{player.name}</span>
-                {player.isLeader && (
-                  <span className="text-[10px] uppercase tracking-wide text-amber-300">Leader</span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-        {showNoValidPlayersWarning && (
-          <div className="mt-4 px-4 py-3 bg-amber-900/30 border border-amber-500/30 rounded-lg">
-            <p className="text-sm text-amber-300">
-              ⚠️ None of the players have a recognized name. At least one player must use an allowed name to start the game.
-            </p>
-          </div>
-        )}
+      <details className="arena-rules text-left">
+        <summary>
+          <RuleSummary party={party}/>
+          <span className="inline-flex items-center gap-1 text-[var(--mode)]">Regler <ChevronDown size={16}/></span>
+        </summary>
+        <div className="pb-4"><RuleList party={party}/></div>
+      </details>
+      {party.settings?.godMode && <strong className="text-amber-300">Testläge är på</strong>}
+    </> : id === 'can-cup' ? <CanCupEndScreen party={party} currentPlayer={currentPlayer}/> :
+      <div className="room-invite">
+        <Trophy className="mx-auto mb-4 text-[var(--mode)]" size={32} strokeWidth={1.5} />
+        <h2 className="display-text break-words text-4xl">{winner ? winner.name + ' vann!' : 'Oavgjort!'}</h2>
+      </div>}
+    {(!finished || id !== 'can-cup') && <div className="text-left">
+      <h3 className="eyebrow mb-3">{finished ? 'Resultat' : 'I rummet · ' + players.length}</h3>
+      <div className={!finished && players.length > 6 ? 'grid grid-cols-2 gap-x-4' : ''}>
+      {players.map(p => <div key={p.id} className="deal-in flex min-w-0 items-center gap-2 border-t border-white/10 py-2.5 text-sm">
+        {p.isLeader && <Crown size={16} className="text-[var(--mode)]" aria-label="Värd"/>}
+        <span className="flex-1 truncate">{p.name}{p.id === currentPlayer.id && ' (du)'}</span>
+        {finished && <b>{id === 'classic' ? (p.score ?? 0) + ' p' : (p.drunkSeconds ?? 0).toFixed(1) + ' s'}</b>}
+      </div>)}
       </div>
-    );
-  }
-
-  return null;
+    </div>}
+    <div className="pb-2">
+      {canStart ? <Button disabled={starting} onClick={async () => {
+        setStarting(true);
+        try { await onStartGame(); } finally { setStarting(false); }
+      }}>{finished ? <><RotateCcw size={19}/> Revansch</> : <><Play size={19}/> Starta match</>}</Button> :
+        <p className="rounded-xl bg-[var(--surface)] p-3 text-sm">{players.length < 2 ? 'Väntar på en spelare till…' : 'Väntar på värden…'}</p>}
+    </div>
+  </section>;
 }

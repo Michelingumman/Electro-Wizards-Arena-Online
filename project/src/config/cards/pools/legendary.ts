@@ -31,9 +31,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   // },
   {
     id: 'eyy-jag-kommer-lacka-ur-assa',
-    name: 'Liftkoen Kokar',
-    description: 'Dubbla din mana men faa +10 drunkness',
-    manaCost: 10,
+    name: 'Liftkön kokar',
+    description: 'Dubbla din återstående mana och få +10 i berusning.',
+    manaCost: 2,
     rarity: CardRarity.LEGENDARY,
     type: 'normal',
     effect: {
@@ -45,8 +45,8 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'agh-det-hander-ju-inte',
-    name: 'Det Haender Igen!',
-    description: 'Alla andra spelare faar +6 drunkness',
+    name: 'Det händer igen!',
+    description: 'Alla andra får +6 i berusning.',
     manaCost: 8,
     rarity: CardRarity.LEGENDARY,
     type: 'aoe',
@@ -59,9 +59,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'guld',
-    name: 'Alla Till Baren',
-    description: 'Saett allas drunkness till graensen foer drunk-state',
-    manaCost: 13,
+    name: 'Alla till baren',
+    description: 'Sätt allas berusning till 100 %.',
+    manaCost: 8,
     rarity: CardRarity.LEGENDARY,
     type: 'aoe',
     effect: {
@@ -73,8 +73,8 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'shot-master',
-    name: 'Afterski-Maestaren',
-    description: 'Utmaning: vinnaren blir helt nykter, foerloraren faardubblar sin drunkness',
+    name: 'Afterski-mästaren',
+    description: 'Tävla i ordkedja. Nästa ord börjar på förra ordets sista bokstav. Vinnaren blir nykter, förlorarens berusning dubblas.',
     manaCost: 8,
     rarity: CardRarity.LEGENDARY,
     type: 'challenge',
@@ -96,9 +96,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'bar-tycoon',
-    name: 'Fjaellstuge-Magnat',
-    description: 'Faa +7 mana med hoegre tillfaelligt manatak',
-    manaCost: 12,
+    name: 'Fjällstugemagnat',
+    description: 'Få 7 mana, även över maxgränsen.',
+    manaCost: 2,
     rarity: CardRarity.LEGENDARY,
     type: 'normal',
     effect: {
@@ -111,8 +111,8 @@ export const LEGENDARY_CARDS: CardBase[] = [
   {
     id: 'mana-master',
     name: 'Pistkontrollanten',
-    description: 'Stjael 2 mana fraan varje motstaandare',
-    manaCost: 9,
+    description: 'Stjäl upp till 2 mana per motståndare.',
+    manaCost: 5,
     rarity: CardRarity.LEGENDARY,
     type: 'aoe',
     effect: {
@@ -124,9 +124,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'divine-intervention',
-    name: 'Skidgudens Timeout',
-    description: 'Nollstaell allas drunkness och ge +4 mana till alla',
-    manaCost: 12,
+    name: 'Skidgudens timeout',
+    description: 'Alla blir nyktra och får 4 mana.',
+    manaCost: 4,
     rarity: CardRarity.LEGENDARY,
     type: 'aoe',
     effect: {
@@ -138,16 +138,16 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'fellan',
-    name: "AH ELLER HUR",
-    description: 'Saett tiden i en chug-duell. Klarar inte baada motstaandare tiden +1 sekund straffas de haardt.',
-    manaCost: 10.0,
+    name: 'Ah eller hur',
+    description: 'Håll masken i en duell. Först att skratta tappar all mana. Vinnaren får full mana.',
+    manaCost: 7,
     rarity: CardRarity.LEGENDARY,
     type: 'challenge',
     effect: {
       type: 'fellan',
       value: 0.0,
       challengeEffects: {
-        winner: { type: 'fellan_won', value: GAME_CONFIG.MAX_HEALTH },
+        winner: { type: 'fellan_won', value: GAME_CONFIG.MAX_MANA },
         loser: { type: 'fellan_lost', value: 0.0 }
       }
     },
@@ -159,9 +159,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'markus',
-    name: "Markus Fuskfil",
-    description: 'Dra 3 legendariska kort men betala dyrt i kontroll',
-    manaCost: 10.0,
+    name: 'Markus fuskfil',
+    description: 'Byt två kort i handen mot legendariska kort.',
+    manaCost: 5,
     rarity: CardRarity.LEGENDARY,
     type: 'legendary',
     effect: { type: 'markus', value: 0.0 },
@@ -187,9 +187,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   // // },
   {
     id: 'adam',
-    name: "Lagkaptenens Ultimatum",
-    description: 'Rensa legendariska kort hos motstaandare och straffa deras mana',
-    manaCost: 10.0,
+    name: 'Lagkaptenens ultimatum',
+    description: 'Alla andra byter ut sina legendariska kort och tappar 1 mana plus 1 per legendariskt kort du har.',
+    manaCost: 7,
     rarity: CardRarity.LEGENDARY,
     type: 'legendary',
     effect: { type: 'adam', value: 3.0 },
@@ -201,8 +201,8 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'ultimate-binge',
-    name: 'Hela Stugan Skalar',
-    description: 'Alla utom du faar +4 mana och +4 drunkness',
+    name: 'Hela stugan skålar',
+    description: 'Alla andra får 4 mana och +4 i berusning.',
     manaCost: 6.0,
     rarity: CardRarity.LEGENDARY,
     type: 'aoe-damage',
@@ -212,8 +212,8 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'legendary-challenge',
-    name: 'Legendarisk Stugduell',
-    description: 'Utmaning: vinnaren blir nykter, foerloraren dubblar sin drunkness',
+    name: 'Legendarisk stugduell',
+    description: 'Hitta på en historia ett ord i taget. Först att tveka får dubbel berusning. Vinnaren blir nykter.',
     manaCost: 5.0,
     rarity: CardRarity.LEGENDARY,
     type: 'challenge',
@@ -232,9 +232,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'gold-card',
-    name: 'Gyllene Lever',
-    description: 'Faa +8 mana och minska din drunkness kraftigt',
-    manaCost: 8.0,
+    name: 'Gyllene lever',
+    description: 'Få 8 mana och sänk din berusning med 80 %.',
+    manaCost: 3,
     rarity: CardRarity.LEGENDARY,
     type: 'utility',
     effect: { type: 'goldenLiver', value: 8.0 },
@@ -243,8 +243,8 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'mana-hurricane',
-    name: 'Snostormskaos',
-    description: 'Blanda om allas mana och drunkness slumpmaessigt',
+    name: 'Snöstorm',
+    description: 'Blanda om allas mana och berusning slumpmässigt.',
     manaCost: 7.0,
     rarity: CardRarity.LEGENDARY,
     type: 'utility',
@@ -254,9 +254,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'party-master',
-    name: 'Afterski-Chef',
-    description: 'Ta kontroll och styr en spelares stats med precision',
-    manaCost: 10.0,
+    name: 'Afterski-chef',
+    description: 'Sänk din berusning med 4 och höj målets med 4.',
+    manaCost: 5,
     rarity: CardRarity.LEGENDARY,
     type: 'utility',
     effect: { type: 'partyMaster', value: 0.0 },
@@ -265,9 +265,9 @@ export const LEGENDARY_CARDS: CardBase[] = [
   },
   {
     id: 'divine-sobriety',
-    name: 'Nykter Reset',
-    description: 'Bli direkt nykter och faa +4 mana',
-    manaCost: 4.0,
+    name: 'Nykter reset',
+    description: 'Nollställ din berusning och få 4 mana.',
+    manaCost: 2,
     rarity: CardRarity.LEGENDARY,
     type: 'utility',
     effect: { type: 'divineSobriety', value: 4.0 },

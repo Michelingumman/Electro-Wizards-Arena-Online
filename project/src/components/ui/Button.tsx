@@ -10,16 +10,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
-        className={clsx(
-          'px-4 py-2 rounded-lg font-medium transition-all duration-200',
-          {
-            'bg-purple-600 hover:bg-purple-700 text-white': variant === 'primary',
-            'bg-gray-800 hover:bg-gray-700 text-white': variant === 'secondary',
-            'border-2 border-purple-600 text-purple-600 hover:bg-purple-50':
-              variant === 'outline',
-          },
-          className
-        )}
+        className={clsx(variant === 'primary' ? 'arena-primary' : 'arena-secondary', className)}
         {...props}
       >
         {children}

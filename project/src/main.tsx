@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import './themes.css';
 
 // Safari mobile viewport fix: set --app-height to the actual visible height
 // This handles the dynamic toolbar that changes the usable area

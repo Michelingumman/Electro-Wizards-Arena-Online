@@ -1,52 +1,43 @@
+import { useState } from 'react';
+import { ArenaDialog } from '../../ui/ArenaDialog';
 import { Button } from '../../ui/Button';
-import { LogOut } from 'lucide-react';
+import { RuleList, RuleSummary } from './RoomRules';
+import { LogOut, BookOpen } from 'lucide-react';
+import { getMode } from '../../../config/modes';
+import { GameSettings as SettingsData, Party } from '../../../types/game';
 import { GameSettings } from './GameSettings';
-import { Party } from '../../../types/game';
 
 interface GameHeaderProps {
   party: Party;
   isLeader: boolean;
-  canStart: boolean;
-  onStartGame: () => void;
   onLeaveParty: () => void;
-  onUpdateSettings: (settings: GameSettings) => void;
+  onUpdateSettings: (settings: SettingsData) => Promise<void>;
 }
 
-export function GameHeader({
-  party,
-  isLeader,
-  canStart,
-  onStartGame,
-  onLeaveParty,
-  onUpdateSettings
-}: GameHeaderProps) {
+export function GameHeader({ party, isLeader, onLeaveParty, onUpdateSettings }: GameHeaderProps) {
+  const [reading, setReading] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const { title, icon: Icon } = getMode(party.gameMode);
   return (
-    <div className="flex justify-between items-center">
-      <div className="flex items-center space-x-4">
-        <h2 className="text-2xl font-bold text-purple-100">Electro Wizards Arena</h2>
-        <div className="text-sm text-purple-200">
-          Party Code: <span className="font-mono bg-purple-900/50 px-2 py-1 rounded">{party.code}</span>
-        </div>
-      </div>
-      <div className="flex items-center space-x-4">
-        {canStart && (
-          <Button onClick={onStartGame}>
-            Start Game
-          </Button>
-        )}
-        <GameSettings
-          onSave={onUpdateSettings}
-          isLeader={isLeader}
-        />
-        <Button
-          variant="secondary"
-          onClick={onLeaveParty}
-          className="flex items-center space-x-2 hover:bg-red-900/20"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Leave Game</span>
-        </Button>
-      </div>
-    </div>
+    <header className="game-nav flex shrink-0 items-center gap-2 pl-4 pr-2 py-1.5">
+      <Icon size={21} strokeWidth={1.6} color="var(--mode)"/>
+      <h1 className="flex-1 truncate font-bold">{title}</h1>
+      {party.status === 'playing' && <>
+        <button className="inline-flex min-h-11 items-center gap-1.5 text-sm text-[var(--mode)]"
+          onClick={() => setReading(true)}><BookOpen size={16}/> Regler</button>
+        {reading && <ArenaDialog title={title} eyebrow={'Rum ' + party.code} onDismiss={() => setReading(false)}>
+          <strong><RuleSummary party={party}/></strong>
+          <RuleList party={party}/>
+        </ArenaDialog>}
+      </>}
+      <GameSettings isLeader={isLeader} onSave={onUpdateSettings} />
+      <button className="arena-icon" aria-label="Lämna rummet"
+        onClick={() => party.status === 'playing' ? setLeaving(true) : onLeaveParty()}><LogOut size={18}/></button>
+      {leaving && <ArenaDialog title="Lämna matchen?" onDismiss={() => setLeaving(false)}>
+        <p>Din plats försvinner när du lämnar.</p>
+        <Button onClick={() => setLeaving(false)}>Spela vidare</Button>
+        <Button variant="secondary" onClick={onLeaveParty}>Lämna matchen</Button>
+      </ArenaDialog>}
+    </header>
   );
 }

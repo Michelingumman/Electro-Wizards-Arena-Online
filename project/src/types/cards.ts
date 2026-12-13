@@ -30,6 +30,8 @@ export type EffectType =
   'adam' |
   'said' |
   'fellan' |
+  'fellan_won' |
+  'fellan_lost' |
   'infiniteVoid' |
   'titan' |
   // New mana/drunk effects
@@ -84,6 +86,7 @@ export type EffectType =
   'canCupGiveEmptyCan' |
   'canCupTaxSober' |
   'canCupHolyAlliance' |
+  'canCupTruce' |
   'canCupRelaySip' |
   'canCupRockBottom' |
   'canCupRussianRoulette' |
@@ -104,7 +107,7 @@ export interface CardEffect {
   challenge?: Challenge;
   winnerEffect?: CardEffect;
   loserEffect?: CardEffect;
-  challengeEffects?: any; // Changed to any to fix lint
+  challengeEffects?: { winner: CardEffect; loser: CardEffect };
 }
 
 export interface CardBase {
@@ -113,6 +116,7 @@ export interface CardBase {
   description: string;
   manaCost: number;
   sipCost?: number;
+  canCupBalanceVersion?: number;
   rarity: CardRarity;
   type: string;
   effect: CardEffect;

@@ -2,8 +2,9 @@ export const GAME_CONFIG = {
   // Party settings
   MAX_PLAYERS: 10,
   MIN_PLAYERS_TO_START: 2,
-  PARTY_CODE_LENGTH: 2,
+  PARTY_CODE_LENGTH: 5,
   CARDS_PER_HAND: 4,
+  CLASSIC_ROUNDS: 6,
 
   // Player stats
   INITIAL_MANA: 10.0,
@@ -17,5 +18,6 @@ export const GAME_CONFIG = {
 
   // Can Cup mode
   CAN_CUP_SIPS_PER_CAN: 10,
+  CAN_CUP_LIMIT: 5,
 
 } as const;

@@ -3,8 +3,8 @@ import { CardBase, CardRarity } from '../../../types/cards';
 export const EPIC_CARDS: CardBase[] = [
   {
     id: 'ol-havf',
-    name: 'Stugboende Chug-Duell',
-    description: 'Utmaning: vinnaren faar +4 mana, foerloraren faar +8 drunkness',
+    name: 'Stirrtävling',
+    description: 'Först att blinka förlorar. Vinnaren får 4 mana, förloraren +8 i berusning.',
     manaCost: 5,
     rarity: CardRarity.EPIC,
     type: 'challenge',
@@ -26,8 +26,8 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'got-big-muscles',
-    name: 'Armboej i Pisten',
-    description: 'Utmaning: vinnaren faar +3 mana, foerloraren tappar 3 mana',
+    name: 'Tumkrig',
+    description: 'Bäst av tre. Vinnaren får 3 mana, förloraren tappar 3.',
     manaCost: 5,
     rarity: CardRarity.EPIC,
     type: 'challenge',
@@ -49,8 +49,8 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'name-the-most-car-brands',
-    name: 'Namnkrig: BILMARKEN',
-    description: 'Utmaning: vinnaren stjael 4 mana fraan foerloraren',
+    name: 'Namnkrig · Bilmärken',
+    description: 'Turas om att nämna bilmärken. Först att tveka eller upprepa förlorar upp till 4 mana till vinnaren.',
     manaCost: 6,
     rarity: CardRarity.EPIC,
     type: 'challenge',
@@ -72,8 +72,8 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'name-the-most-pokemon',
-    name: 'Namnkrig: POKEMON',
-    description: 'Utmaning: vinnaren stjael 5 mana fraan foerloraren',
+    name: 'Namnkrig · Pokémon',
+    description: 'Nämn en ny Pokémon var. Först att tveka eller upprepa förlorar upp till 5 mana till vinnaren.',
     manaCost: 6,
     rarity: CardRarity.EPIC,
     type: 'challenge',
@@ -95,8 +95,8 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'name-the-most-countries',
-    name: 'Namnkrig: LANDER',
-    description: 'Utmaning: vinnaren stjael 4 mana fraan foerloraren',
+    name: 'Namnkrig · Länder',
+    description: 'Nämn ett nytt land var. Först att tveka eller upprepa förlorar upp till 4 mana till vinnaren.',
     manaCost: 6,
     rarity: CardRarity.EPIC,
     type: 'challenge',
@@ -118,8 +118,8 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'mana-explosion',
-    name: 'Snabb Vaermestuga',
-    description: 'Alla spelare faar +4 drunkness',
+    name: 'Värmestugan',
+    description: 'Alla får +4 i berusning.',
     manaCost: 6,
     rarity: CardRarity.EPIC,
     type: 'aoe',
@@ -132,9 +132,9 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'party-round',
-    name: 'Laget Bjuder',
-    description: 'Alla spelare faar +2 mana',
-    manaCost: 7,
+    name: 'Laget bjuder',
+    description: 'Alla får 2 mana.',
+    manaCost: 0,
     rarity: CardRarity.EPIC,
     type: 'aoe',
     effect: {
@@ -147,7 +147,7 @@ export const EPIC_CARDS: CardBase[] = [
   {
     id: 'breath-test',
     name: 'Poliskontroll',
-    description: 'Den med hoegst drunkness tappar 6 mana',
+    description: 'Den med högst berusning tappar 6 mana.',
     manaCost: 5,
     rarity: CardRarity.EPIC,
     type: 'aoe',
@@ -160,8 +160,8 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'mana-roulette',
-    name: 'Lodge-Roulette',
-    description: 'En slumpad spelare faar +6 drunkness',
+    name: 'Stugroulette',
+    description: 'En slumpad spelare får +6 i berusning.',
     manaCost: 4,
     rarity: CardRarity.EPIC,
     type: 'aoe',
@@ -174,8 +174,8 @@ export const EPIC_CARDS: CardBase[] = [
   },
   {
     id: 'potentiation',
-    name: 'Dubbel-Tempo',
-    description: 'Oeka din drunkness med 80% (x1.8)',
+    name: 'Dubbeltempo',
+    description: 'Höj målets berusning med 80 %.',
     manaCost: 4,
     rarity: CardRarity.EPIC,
     type: 'normal',
@@ -183,19 +183,19 @@ export const EPIC_CARDS: CardBase[] = [
       type: 'manaIntakeMultiply',
       value: 1.8
     },
-    requiresTarget: false,
+    requiresTarget: true,
     color: 'indigo'
   },
   {
     id: 'clockwork-chug',
-    name: 'Tidtagar-Chug',
-    description: 'Vaelj en spelare och laegg +3:00 drunk-tid',
+    name: 'Tidstjuven',
+    description: 'Lägg 90 sekunder på målets klocka.',
     manaCost: 6,
     rarity: CardRarity.EPIC,
     type: 'targeted',
     effect: {
       type: 'drunkTimer',
-      value: 180
+      value: 90
     },
     requiresTarget: true,
     color: 'sky'

@@ -1,4 +1,5 @@
-import { useCallback } from 'react';
+import { useMemo } from 'react';
+import { classicTurn, clockUpdate, afterskiResult } from '../utils/matchRules';
 import { doc, runTransaction } from 'firebase/firestore';
 import { db, serverNow } from '../lib/firebase';
 import {
@@ -11,11 +12,10 @@ import {
   PendingCanCupReplacementChoice,
   PendingCanCupSipResolution,
   Player,
-  isAfterskiMode,
 } from '../types/game';
-import { CardRarity } from '../types/cards';
+import { CardEffect, CardRarity } from '../types/cards';
 import { GAME_CONFIG } from '../config/gameConfig';
-import { drawCardByRarity, drawLegendaryCard, drawNewCard } from '../utils/cardGeneration';
+import { generateInitialCards, drawCardByRarity, drawLegendaryCard, drawNewCard } from '../utils/cardGeneration';
 import { validateChallengeParticipants, applyChallengeEffect } from '../utils/challengeEffects';
 import { isChallengeCard, isNamingChallengeCard } from '../utils/challengeCard';
 import { CardEnhancer } from '../utils/cardEnhancer';
@@ -24,6 +24,7 @@ import {
   addWaterSips,
   applyDirectSips,
   applyForcedSips,
+  blockedCupCard,
   canCupGiveEmptyCan,
   canCupRemoveDefense,
   getReducedTargetedSipCount,
@@ -40,18 +41,23 @@ import {
 import { CAN_CUP_CATEGORIES, CAN_CUP_TONGUE_TWISTERS } from '../config/cards/pools/canCup';
 
 export function useGameActions(partyId: string) {
+  return useMemo(() => createGameActions(partyId), [partyId]);
+}
+
+export function createGameActions(partyId: string) {
   const effectManager = new EffectManager();
   const cardEnhancer = new CardEnhancer(effectManager);
   const getGameMode = (party: Party): GameMode => party.gameMode ?? 'classic';
   const getCanCupSipsPerCan = (party: Party): number =>
     sanitizeSipsPerCan(party.settings?.canCupSipsPerCan ?? GAME_CONFIG.CAN_CUP_SIPS_PER_CAN);
-  const getCanCupCansToWin = (party: Party): number =>
-    party.settings?.canCupCansToWin ?? 5;
+  const getCanCupLimit = (party: Party): number =>
+    party.settings?.canCupCansToWin ?? GAME_CONFIG.CAN_CUP_LIMIT;
   const getCanCupPlayCost = (card: Pick<Card, 'manaCost' | 'sipCost'>): number =>
     Math.max(0, Math.round(card.sipCost ?? card.manaCost ?? 0));
-  const checkCanCupWinner = (players: Party['players'], cansToWin: number): string | null => {
-    const winner = players.find(p => (p.canCup?.emptyCans ?? 0) >= cansToWin);
-    return winner?.id ?? null;
+  const findCanCupLoser = (players: Party['players'], limit: number): string | null => {
+    // Legacy Firestore field "winner" stores the first player out in this mode.
+    const loser = players.find(p => (p.canCup?.emptyCans ?? 0) >= limit);
+    return loser?.id ?? null;
   };
   const isCanCupCategoryChallenge = (card: Card): boolean =>
     card.id === 'cc-category-random' ||
@@ -61,11 +67,11 @@ export function useGameActions(partyId: string) {
     if (gameMode !== 'can-cup') return card;
 
     // Tungvrickaren
-    if (card.name === 'Tungvrickaren' && !card.description.includes('felfritt: "')) {
+    if (card.name === 'Tungvrickaren' && !card.description.includes('"')) {
       const twister = CAN_CUP_TONGUE_TWISTERS[Math.floor(Math.random() * CAN_CUP_TONGUE_TWISTERS.length)];
       return {
         ...card,
-        description: `Läs denna felfritt: "${twister}"\nStakar du dig tar du 3 klunkar.`,
+        description: `Läs denna felfritt: "${twister}"\nStakar du dig förlorar du 4 klunkar.`,
       };
     }
 
@@ -534,9 +540,9 @@ export function useGameActions(partyId: string) {
         break;
       }
       case 'canCupBottenUpp': {
-        // Drain ALL remaining sips from the target's can
+        // Water absorbs this hit just like other attacks.
         const targetCanCup = ensureCanCupState(target, sipsPerCan);
-        const remainingSips = targetCanCup.sipsLeft + targetCanCup.waterSips;
+        const remainingSips = Math.min(5, targetCanCup.sipsLeft);
         if (remainingSips > 0) {
           targetSipCommand += queueTargetedSips(target.id, remainingSips);
         }
@@ -545,8 +551,9 @@ export function useGameActions(partyId: string) {
       case 'canCupVampire': {
         const stolenSips = Math.min(target.canCup?.sipsLeft ?? 0, card.effect.value);
         if (stolenSips > 0) {
-          applyDirectSips(target, stolenSips, sipsPerCan);
-          topUpSips(player, stolenSips, sipsPerCan);
+          const stolen = applyForcedSips(target, stolenSips, sipsPerCan);
+          topUpSips(player, stolen.appliedSips, sipsPerCan);
+          targetSipCommand = stolen.appliedSips;
           affectedPlayerIds.add(player.id);
           affectedPlayerIds.add(target.id);
           nextPendingCanCupSips = recalculatePendingCanCupSips(nextPendingCanCupSips, updatedPlayers, sipsPerCan);
@@ -657,6 +664,7 @@ export function useGameActions(partyId: string) {
         }
         break;
       }
+      case 'canCupTruce':
       case 'canCupHolyAlliance': {
         const waterBonus = Math.max(0, Math.round(card.effect.value));
         if (waterBonus > 0) {
@@ -669,7 +677,7 @@ export function useGameActions(partyId: string) {
 
           // Everyone else takes 2 sips
           updatedPlayers.forEach((p) => {
-            if (p.id !== player.id && (!target || p.id !== target.id)) {
+            if (card.effect.type === 'canCupHolyAlliance' && p.id !== player.id && p.id !== target.id) {
               queueTargetedSips(p.id, 2);
             }
           });
@@ -681,7 +689,7 @@ export function useGameActions(partyId: string) {
       case 'canCupRockBottom': {
         const baseDamage = Math.max(0, Math.round(card.effect.value));
         const emptyCans = player.canCup?.emptyCans ?? 0;
-        const totalDamage = baseDamage + (2 * emptyCans);
+        const totalDamage = Math.min(5, baseDamage + emptyCans);
         if (totalDamage > 0) {
           targetSipCommand += queueTargetedSips(target.id, totalDamage);
         }
@@ -693,7 +701,7 @@ export function useGameActions(partyId: string) {
           const randomVictim = eligibleVictims[Math.floor(Math.random() * eligibleVictims.length)];
           resolvedTargetId = randomVictim.id;
           const victimCanCup = ensureCanCupState(randomVictim, sipsPerCan);
-          const remainingSips = victimCanCup.sipsLeft + victimCanCup.waterSips;
+          const remainingSips = Math.min(5, victimCanCup.sipsLeft);
           if (remainingSips > 0) {
             targetSipCommand += queueTargetedSips(randomVictim.id, remainingSips);
           }
@@ -705,7 +713,7 @@ export function useGameActions(partyId: string) {
         updatedPlayers.forEach((entry) => {
           const emptyCans = entry.canCup?.emptyCans ?? 0;
           if (emptyCans > 0) {
-            const applied = queueForcedSips(entry.id, emptyCans);
+            const applied = queueForcedSips(entry.id, Math.min(2, emptyCans));
             if (entry.id === target.id) {
               targetSipCommand += applied;
             }
@@ -734,41 +742,26 @@ export function useGameActions(partyId: string) {
     };
   };
 
-  // End turn and advance to next player
-  const endTurn = useCallback(async (playerId: string) => {
-    const partyRef = doc(db, 'parties', partyId);
+  // The hand, effect and turn change must be committed together.
+  function advanceTurn(players: Player[], ownerId: string) {
+    players.forEach(decrementUntargetableEffects);
+    return { players, currentTurn: getNextTurnPlayerId(players, ownerId) };
+  }
 
-    try {
-      await runTransaction(db, async (transaction) => {
-        const partyDoc = await transaction.get(partyRef);
-        if (!partyDoc.exists()) throw new Error('Party not found');
-        const party = partyDoc.data() as Party;
+  const refreshBlockedHand = async (playerId: string) => {
+    const ref = doc(db, 'parties', partyId);
+    await runTransaction(db, async tx => {
+      const party = (await tx.get(ref)).data() as Party;
+      const player = party.players.find(p => p.id === playerId);
+      if (!player || party.status !== 'playing' || party.gameMode !== 'can-cup' || party.currentTurn !== playerId ||
+          party.pendingChallenge || party.pendingCanCupFollowUp || party.pendingCanCupReplacementChoice ||
+          party.pendingCanCupSips?.[playerId] || player.cards.some(c => !blockedCupCard(c, player, party))) return;
+      player.cards = generateInitialCards('can-cup');
+      tx.update(ref, advanceTurn(party.players, playerId));
+    });
+  };
 
-        if (party.currentTurn !== playerId) throw new Error('Not player\'s turn');
-        assertNoPendingCanCupReplacementChoice(party);
-
-        const updatedPlayers = party.players.map(clonePlayerForSimulation);
-        updatedPlayers.forEach(decrementUntargetableEffects);
-
-        // Find next player's turn
-        const currentPlayerIndex = updatedPlayers.findIndex(p => p.id === playerId);
-        const nextTurnIndex = (currentPlayerIndex + 1) % updatedPlayers.length;
-        const nextPlayerId = updatedPlayers[nextTurnIndex]?.id || playerId;
-
-        // Only update the currentTurn field, preserving all other fields
-        transaction.update(partyRef, {
-          players: updatedPlayers,
-          currentTurn: nextPlayerId,
-        });
-      });
-      return true;
-    } catch (error) {
-      console.error('Error ending turn:', error);
-      throw error;
-    }
-  }, [partyId]);
-
-  const startChallengeCard = useCallback(async (
+  const startChallengeCard = async (
     playerId: string,
     card: Card,
     duelistOneId?: string,
@@ -781,6 +774,13 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
+        const elapsed = clockUpdate(party, serverNow());
+        if (elapsed.status === 'finished') {
+          transaction.update(partyRef, elapsed);
+          return;
+        }
+        Object.assign(party, elapsed);
 
         if (party.currentTurn !== playerId) throw new Error('Not player\'s turn');
         if (party.pendingChallenge) throw new Error('Resolve the active challenge first');
@@ -791,7 +791,9 @@ export function useGameActions(partyId: string) {
         const updatedPlayers = [...party.players];
         const beforeStats = snapshotPlayerStats(updatedPlayers);
         const gameMode = getGameMode(party);
-        const effectiveCard = card;
+        const effectiveCard = party.players.find(p => p.id === playerId)?.cards.find(item => item.id === card.id);
+        if (!effectiveCard || !isChallengeCard(effectiveCard)) throw new Error('Kortet saknas i handen.');
+        if (party.pendingCanCupSips?.[playerId]) throw new Error('Bekräfta dina klunkar först.');
         const canCupSipsPerCan = getCanCupSipsPerCan(party);
         let nextPendingCanCupSips = normalizePendingCanCupSips(party.pendingCanCupSips);
         const isRandomOpponentChallenge = gameMode === 'can-cup' && isCanCupRandomOpponentChallengeCard(effectiveCard);
@@ -832,8 +834,7 @@ export function useGameActions(partyId: string) {
           }
         }
 
-        const hasCard = player.cards.some((entry) => entry.id === effectiveCard.id);
-        if (!hasCard) throw new Error('Challenge card not found in hand');
+        if (gameMode === 'can-cup' && blockedCupCard(effectiveCard, player, party)) throw new Error('Kortet är låst.');
         if (gameMode !== 'can-cup' && player.mana < effectiveCard.manaCost) throw new Error('Not enough mana for challenge card');
         if (gameMode !== 'can-cup') {
           player.mana = Math.max(0, player.mana - effectiveCard.manaCost);
@@ -881,7 +882,7 @@ export function useGameActions(partyId: string) {
         transaction.update(partyRef, {
           players: updatedPlayers,
           pendingChallenge: pendingChallengePayload,
-          drunkTimerLastSyncedAt: gameMode === 'can-cup' ? party.drunkTimerLastSyncedAt : Date.now(),
+          drunkTimerLastSyncedAt: party.drunkTimerLastSyncedAt ?? serverNow(),
           pendingCanCupSips: gameMode === 'can-cup'
             ? toPendingCanCupSipsField(nextPendingCanCupSips)
             : party.pendingCanCupSips ?? null,
@@ -908,9 +909,9 @@ export function useGameActions(partyId: string) {
       console.error('Error starting challenge card:', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
-  const setReactionChallengeReady = useCallback(async (playerId: string) => {
+  const setReactionChallengeReady = async (playerId: string) => {
     const partyRef = doc(db, 'parties', partyId);
 
     try {
@@ -918,6 +919,7 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
         if (getGameMode(party) !== 'can-cup') return;
 
         const pendingChallenge = party.pendingChallenge;
@@ -954,10 +956,9 @@ export function useGameActions(partyId: string) {
 
         if (duelistIds.every((id) => readySet.has(id))) {
           const now = serverNow();
-          // Each light stage gets a random delay of 1-5 seconds for unpredictability
-          const redDelay = 1000 + Math.floor(Math.random() * 4000);
-          const yellowDelay = 1000 + Math.floor(Math.random() * 4000);
-          const greenDelay = 1000 + Math.floor(Math.random() * 4000);
+          const redDelay = 800 + Math.floor(Math.random() * 800);
+          const yellowDelay = 800 + Math.floor(Math.random() * 800);
+          const greenDelay = 700 + Math.floor(Math.random() * 2000);
           updatedReactionState.phase = 'countdown';
           updatedReactionState.countdownStartedAt = now;
           updatedReactionState.redAt = now + redDelay;
@@ -978,9 +979,9 @@ export function useGameActions(partyId: string) {
       console.error('Error setting reaction ready state:', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
-  const pressReactionChallenge = useCallback(async (playerId: string, reactionTimeMs: number) => {
+  const pressReactionChallenge = async (playerId: string, reactionTimeMs: number) => {
     const partyRef = doc(db, 'parties', partyId);
 
     try {
@@ -988,6 +989,7 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
         if (getGameMode(party) !== 'can-cup') return;
 
         const pendingChallenge = party.pendingChallenge;
@@ -1016,6 +1018,7 @@ export function useGameActions(partyId: string) {
           return;
         }
 
+        if (!reactionState.greenAt || serverNow() < reactionState.greenAt || !Number.isFinite(reactionTimeMs)) return;
         updatedReactionTimes[playerId] = Math.max(0, Math.round(reactionTimeMs));
 
         if (Object.keys(updatedReactionTimes).length < 2) {
@@ -1058,9 +1061,9 @@ export function useGameActions(partyId: string) {
       console.error('Error resolving reaction challenge press:', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
-  const dismissReactionChallengeResults = useCallback(async (playerId: string) => {
+  const dismissReactionChallengeResults = async (playerId: string) => {
     const partyRef = doc(db, 'parties', partyId);
 
     try {
@@ -1068,6 +1071,7 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
         if (getGameMode(party) !== 'can-cup') return;
 
         const pendingChallenge = party.pendingChallenge;
@@ -1115,7 +1119,7 @@ export function useGameActions(partyId: string) {
           challengeOwner.cards[usedCardIndex] = drawNewCard('can-cup');
         }
 
-        const loserSipPenalty = canCupSipsPerCan * 2;
+        const loserSipPenalty = Math.min(canCupSipsPerCan, pendingChallenge.card.effect.loserEffect?.value ?? 4);
         const existingPenalty = nextPendingCanCupSips[loserId];
         nextPendingCanCupSips[loserId] = {
           targetPlayerId: loserId,
@@ -1130,10 +1134,9 @@ export function useGameActions(partyId: string) {
         nextPendingCanCupSips = recalculatePendingCanCupSips(nextPendingCanCupSips, updatedPlayers, canCupSipsPerCan);
 
         transaction.update(partyRef, {
-          players: updatedPlayers,
+          ...advanceTurn(updatedPlayers, pendingChallenge.playerId),
           pendingChallenge: null,
           pendingCanCupSips: toPendingCanCupSipsField(nextPendingCanCupSips),
-          currentTurn: getNextTurnPlayerId(updatedPlayers, pendingChallenge.playerId),
           lastAction: buildLastActionPayload({
             beforeStats,
             updatedPlayers,
@@ -1157,18 +1160,24 @@ export function useGameActions(partyId: string) {
       console.error('Error dismissing reaction challenge results:', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
   // Apply a card effect
-  const applyCardEffect = useCallback(async (playerId: string, targetId: string, card: Card) => {
+  const applyCardEffect = async (playerId: string, targetId: string, card: Card) => {
     const partyRef = doc(db, 'parties', partyId);
-    let shouldEndTurnAfterAction = true;
 
     try {
       await runTransaction(db, async (transaction) => {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
+        const elapsed = clockUpdate(party, serverNow());
+        if (elapsed.status === 'finished') {
+          transaction.update(partyRef, elapsed);
+          return;
+        }
+        Object.assign(party, elapsed);
 
         if (party.currentTurn !== playerId) throw new Error('Not player\'s turn');
         if (party.pendingChallenge) throw new Error('Resolve the active challenge first');
@@ -1178,18 +1187,22 @@ export function useGameActions(partyId: string) {
         const updatedPlayers = [...party.players];
         const beforeStats = snapshotPlayerStats(updatedPlayers);
         const gameMode = getGameMode(party);
-        const effectiveCard = card;
         const canCupSipsPerCan = getCanCupSipsPerCan(party);
         const player = updatedPlayers.find(p => p.id === playerId);
+        const effectiveCard = player?.cards.find(entry => entry.id === card.id);
+        if (!effectiveCard || isChallengeCard(effectiveCard)) throw new Error('Kortet går inte att spela.');
+        if (party.pendingCanCupSips?.[playerId]) throw new Error('Bekräfta dina klunkar först.');
         const target = updatedPlayers.find(p => p.id === targetId);
 
         if (!player) throw new Error('Player not found');
         if (!target) throw new Error('Target not found');
+        if (effectiveCard.requiresTarget && targetId === playerId && !effectiveCard.canTargetSelf) throw new Error('Välj en motståndare.');
         if (target.id !== playerId && effectiveCard.requiresTarget && hasUntargetableEffect(target)) {
           throw new Error('Target player is untargetable');
         }
 
         if (gameMode === 'can-cup') {
+          if (blockedCupCard(effectiveCard, player, party)) throw new Error('Kortet är låst.');
           const cardIndex = player.cards.findIndex(c => c.id === effectiveCard.id);
           if (cardIndex === -1) {
             throw new Error('Card not found in player hand');
@@ -1233,25 +1246,23 @@ export function useGameActions(partyId: string) {
               createdAt: Date.now(),
             }
             : null;
-          shouldEndTurnAfterAction = !pendingCanCupFollowUp;
-
           transaction.update(partyRef, {
-            players: updatedPlayers,
+            ...(pendingCanCupFollowUp ? { players: updatedPlayers } : advanceTurn(updatedPlayers, playerId)),
             pendingCanCupSips: toPendingCanCupSipsField(canCupResult.pendingCanCupSips),
             pendingCanCupFollowUp,
             lastAction: actionPayload,
           });
 
-          // Check Can Cup winner after card effect
-          const canCupWinnerId = checkCanCupWinner(updatedPlayers, getCanCupCansToWin(party));
-          if (canCupWinnerId) {
-            transaction.update(partyRef, { status: 'finished', winner: canCupWinnerId });
+          const canCupLoserId = findCanCupLoser(updatedPlayers, getCanCupLimit(party));
+          if (canCupLoserId) {
+            transaction.update(partyRef, { status: 'finished', winner: canCupLoserId });
           }
           return;
         }
 
         // Enhance the card before applying the effect
-        const enhancedCard = cardEnhancer.enhanceCard(card);
+        const enhancedCard = cardEnhancer.enhanceCard(effectiveCard);
+        if (player.mana < enhancedCard.manaCost) throw new Error('Du behöver mer mana.');
 
         // Apply mana cost
         player.mana = Math.max(0, player.mana - enhancedCard.manaCost);
@@ -1266,20 +1277,26 @@ export function useGameActions(partyId: string) {
         try {
           switch (enhancedCard.effect.type) {
             case 'damage':
+              if (target.effects?.some(effect => effect.stackId === 'manaShield')) {
+                target.effects = target.effects.filter(effect => effect.stackId !== 'manaShield');
+                break;
+              }
               target.mana = Math.max(0, target.mana - enhancedCard.effect.value);
               break;
 
             case 'aoeDamage':
               updatedPlayers.forEach(p => {
+                if (p.id === player.id && enhancedCard.type === 'opponents') return;
                 p.mana = Math.max(0, p.mana - enhancedCard.effect.value);
               });
               break;
 
 
-            case 'heal':
+            case 'heal': {
               const maxMana = party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA;
               target.mana = Math.min(maxMana, target.mana + enhancedCard.effect.value);
               break;
+            }
 
             case 'mana': {
               const manaValue = enhancedCard.effect.value;
@@ -1319,11 +1336,12 @@ export function useGameActions(partyId: string) {
             }
 
 
-            case 'life-steal':
-              let enemyMana = target.mana;
+            case 'life-steal': {
+              const enemyMana = target.mana;
               target.mana = player.mana;
               player.mana = enemyMana;
               break;
+            }
 
 
             case 'manaDrain': {
@@ -1341,11 +1359,12 @@ export function useGameActions(partyId: string) {
               break;
             }
 
-            case 'manaBurn':
+            case 'manaBurn': {
               const burnAmount = Math.ceil(target.mana / 2);
               target.mana = Math.max(0, target.mana - burnAmount);
               target.manaIntake = (target.manaIntake || 0) + burnAmount;
               break;
+            }
 
             case 'reversed-curse-tech':
               player.mana = Math.min(party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA, player.mana + target.mana / 2);
@@ -1357,9 +1376,7 @@ export function useGameActions(partyId: string) {
                 party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA,
                 player.mana + enhancedCard.effect.value
               );
-              if (card.id === 'bar-tab') {
-                player.manaIntake = Math.max(0, (player.manaIntake || 0) + 1);
-              }
+              player.manaIntake += 1;
               break;
 
 
@@ -1381,13 +1398,15 @@ export function useGameActions(partyId: string) {
               });
               break;
 
-            case 'roulette':
-              target.manaIntake = (target.manaIntake || 0) + enhancedCard.effect.value;
-              const randomTarget = updatedPlayers[Math.floor(Math.random() * updatedPlayers.length)];
+            case 'roulette': {
+              if (enhancedCard.requiresTarget) target.manaIntake += enhancedCard.effect.value;
+              const candidates = updatedPlayers.filter(p => !enhancedCard.requiresTarget || p.id !== target.id);
+              const randomTarget = candidates[Math.floor(Math.random() * candidates.length)];
               randomTarget.manaIntake = (randomTarget.manaIntake || 0) + enhancedCard.effect.value;
               break;
+            }
 
-            case 'forceDrink':
+            case 'forceDrink': {
               const drinkAmount = party.settings?.manaDrinkAmount ?? GAME_CONFIG.MANA_DRINK_AMOUNT;
               target.mana = Math.min(
                 party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA,
@@ -1395,6 +1414,7 @@ export function useGameActions(partyId: string) {
               );
               target.manaIntake = (target.manaIntake || 0) + drinkAmount;
               break;
+            }
 
             case 'energi_i_rummet':
               target.manaIntake = (target.manaIntake || 0) + enhancedCard.effect.value;
@@ -1430,10 +1450,8 @@ export function useGameActions(partyId: string) {
             // Fellan is a challenge card — see challengeEffects.ts
 
             case 'markus': {
-              const legendaryCard1 = drawLegendaryCard();
-              const legendaryCard2 = drawLegendaryCard();
-              const legendaryCard3 = drawLegendaryCard();
-              player.cards.push(legendaryCard1, legendaryCard2, legendaryCard3);
+              player.cards[cardIndex] = drawLegendaryCard();
+              player.cards[(cardIndex + 1) % player.cards.length] = drawLegendaryCard();
 
               Promise.all([
                 new Audio("/audio/hub.mp3").play(),
@@ -1459,13 +1477,13 @@ export function useGameActions(partyId: string) {
               const targetEnemies = updatedPlayers.filter(p => p.id !== playerId);
 
               targetEnemies.forEach(enemy => {
-                const legendaryCards = enemy.cards.filter(card => card.isLegendary);
-                enemy.cards = enemy.cards.filter(card => !card.isLegendary);
+                const legendaryCards = enemy.cards.filter(card => card.rarity === CardRarity.LEGENDARY);
+                enemy.cards = enemy.cards.filter(card => card.rarity !== CardRarity.LEGENDARY);
                 legendaryCards.forEach(() => {
                   enemy.cards.push(drawNewCard(gameMode));
                 });
 
-                const playerLegendaryCount = player.cards.filter(card => card.isLegendary).length;
+                const playerLegendaryCount = player.cards.filter(card => card.rarity === CardRarity.LEGENDARY).length;
                 enemy.mana = Math.max(0, enemy.mana - (playerLegendaryCount + 1));
               });
 
@@ -1578,7 +1596,7 @@ export function useGameActions(partyId: string) {
               });
               break;
 
-            case 'manaHurricane':
+            case 'manaHurricane': {
               // Get all current mana and intake values
               const allMana = updatedPlayers.map(p => p.mana);
               const allIntake = updatedPlayers.map(p => p.manaIntake || 0);
@@ -1600,6 +1618,7 @@ export function useGameActions(partyId: string) {
                 p.manaIntake = allIntake[index];
               });
               break;
+            }
 
             case 'manaDouble':
               player.mana = Math.min(
@@ -1622,23 +1641,23 @@ export function useGameActions(partyId: string) {
               const isAoeTimer = enhancedCard.type === 'aoe' || enhancedCard.type === 'aoe-damage';
               if (isAoeTimer) {
                 updatedPlayers.forEach((entry) => {
-                  entry.drunkSeconds = Math.max(0, Math.round((entry.drunkSeconds || 0) + deltaSeconds));
+                  entry.drunkSeconds = Math.max(0, (entry.drunkSeconds || 0) + deltaSeconds);
                 });
               } else {
-                target.drunkSeconds = Math.max(0, Math.round((target.drunkSeconds || 0) + deltaSeconds));
+                target.drunkSeconds = Math.max(0, (target.drunkSeconds || 0) + deltaSeconds);
               }
               break;
             }
 
             case 'drunkTimerShift': {
               const shiftSeconds = Math.max(0, Math.round(enhancedCard.effect.value));
-              target.drunkSeconds = Math.max(0, Math.round((target.drunkSeconds || 0) + shiftSeconds));
+              target.drunkSeconds = Math.max(0, (target.drunkSeconds || 0) + shiftSeconds);
               const candidates = updatedPlayers.filter((entry) => entry.id !== target.id);
               if (candidates.length > 0) {
                 const randomBeneficiary = candidates[Math.floor(Math.random() * candidates.length)];
                 randomBeneficiary.drunkSeconds = Math.max(
                   0,
-                  Math.round((randomBeneficiary.drunkSeconds || 0) - shiftSeconds)
+                  (randomBeneficiary.drunkSeconds || 0) - shiftSeconds
                 );
               }
               break;
@@ -1658,7 +1677,7 @@ export function useGameActions(partyId: string) {
               if (drunkestPlayer) {
                 drunkestPlayer.drunkSeconds = Math.max(
                   0,
-                  Math.round((drunkestPlayer.drunkSeconds || 0) + enhancedCard.effect.value)
+                  (drunkestPlayer.drunkSeconds || 0) + enhancedCard.effect.value
                 );
               }
               break;
@@ -1752,7 +1771,8 @@ export function useGameActions(partyId: string) {
               break;
 
             case 'partyMaster':
-              // Handled in the UI with a custom modal
+              target.manaIntake += 4;
+              player.manaIntake = Math.max(0, player.manaIntake - 4);
               break;
           }
 
@@ -1769,7 +1789,7 @@ export function useGameActions(partyId: string) {
 
         const updatePayload: Partial<Party> & { lastAction: NonNullable<Party['lastAction']> } = {
           players: updatedPlayers,
-          drunkTimerLastSyncedAt: Date.now(),
+          drunkTimerLastSyncedAt: party.drunkTimerLastSyncedAt ?? serverNow(),
           lastAction: buildLastActionPayload({
             beforeStats,
             updatedPlayers,
@@ -1784,58 +1804,32 @@ export function useGameActions(partyId: string) {
           }),
         };
 
-        if (isAfterskiMode(gameMode)) {
-          const drunkTimeLimitSeconds = Math.max(
-            1,
-            Math.round(party.settings?.drunkTimeLimitSeconds ?? GAME_CONFIG.DRUNK_TIME_LIMIT_SECONDS)
-          );
-          const hasReachedDrunkTimeLimit = updatedPlayers.some(
-            (entry) => (entry.drunkSeconds || 0) >= drunkTimeLimitSeconds
-          );
-          if (hasReachedDrunkTimeLimit) {
-            const winnerPool = updatedPlayers.filter(
-              (entry) => (entry.drunkSeconds || 0) < drunkTimeLimitSeconds
-            );
-            const rankingPool = winnerPool.length > 0 ? winnerPool : updatedPlayers;
-            const winner = [...rankingPool].sort((left, right) => {
-              const leftDrunkSeconds = left.drunkSeconds || 0;
-              const rightDrunkSeconds = right.drunkSeconds || 0;
-              if (leftDrunkSeconds !== rightDrunkSeconds) return leftDrunkSeconds - rightDrunkSeconds;
-              if ((left.manaIntake || 0) !== (right.manaIntake || 0)) {
-                return (left.manaIntake || 0) - (right.manaIntake || 0);
-              }
-              return right.mana - left.mana;
-            })[0];
-            if (winner) {
-              updatePayload.status = 'finished';
-              updatePayload.winner = winner.id;
-            }
-          }
-        }
-
-        transaction.update(partyRef, updatePayload);
+        const points = updatedPlayers.reduce((sum, opponent) => {
+          const before = beforeStats.get(opponent.id);
+          if (!before || opponent.id === playerId) return sum;
+          return sum + Math.max(0, before.mana - opponent.mana)
+            + Math.max(0, toRounded(opponent.manaIntake) - before.manaIntake);
+        }, 0);
+        const result = gameMode === 'classic'
+          ? classicTurn(party, updatedPlayers, points, playerId)
+          : afterskiResult(party, updatedPlayers);
+        transaction.update(partyRef, { ...updatePayload, ...advanceTurn(updatedPlayers, playerId), ...result });
       });
-
-      // End turn and decay mana intake
-      if (shouldEndTurnAfterAction) {
-        await endTurn(playerId);
-      }
 
       return true;
     } catch (error) {
       console.error('Error applying card effect:', error);
       throw error;
     }
-  }, [partyId, cardEnhancer, effectManager, endTurn]);
+  };
 
   // Resolve a challenge card
-  const resolveChallengeCard = useCallback(async (playerId: string, winnerId: string, loserId: string, card?: Card) => {
+  const resolveChallengeCard = async (playerId: string, winnerId: string, loserId: string, card?: Card) => {
     if (!playerId || !winnerId || !loserId) {
       throw new Error('Missing required parameters for challenge resolution');
     }
 
     const partyRef = doc(db, 'parties', partyId);
-    let shouldEndTurnAfterResolution = true;
 
     try {
       await runTransaction(db, async (transaction) => {
@@ -1845,17 +1839,25 @@ export function useGameActions(partyId: string) {
         }
 
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
+        const elapsed = clockUpdate(party, serverNow());
+        if (elapsed.status === 'finished') {
+          transaction.update(partyRef, elapsed);
+          return;
+        }
+        Object.assign(party, elapsed);
         if (party.currentTurn !== playerId) {
           throw new Error('Not player\'s turn');
         }
         assertNoPendingCanCupFollowUp(party);
         assertNoPendingCanCupReplacementChoice(party);
+        if (party.gameMode !== 'classic' && party.gameMode && !party.pendingChallenge) throw new Error('Duellen är avslutad.');
         if (party.pendingChallenge && party.pendingChallenge.playerId !== playerId) {
           throw new Error('Only the challenge owner can resolve this challenge');
         }
 
         const gameMode = getGameMode(party);
-        const challengeCard = card ?? party.pendingChallenge?.card;
+        const challengeCard = party.pendingChallenge?.card ?? party.players.find(p => p.id === playerId)?.cards.find(c => c.id === card?.id);
         if (!challengeCard) {
           throw new Error('Challenge card data is missing');
         }
@@ -1899,8 +1901,8 @@ export function useGameActions(partyId: string) {
           challengeOwner.mana = Math.max(0, challengeOwner.mana - resolvedChallengeCard.manaCost);
         }
 
-        let winnerEffect;
-        let loserEffect;
+        let winnerEffect: CardEffect;
+        let loserEffect: CardEffect;
         const maxMana = party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA;
         let challengeTargetSipCount = 0;
         const affectedPlayers = new Set<string>();
@@ -2062,7 +2064,6 @@ export function useGameActions(partyId: string) {
             options: drawCanCupRewardChoices(rewardChoiceCount).map(sanitizeCardForFirestore),
             createdAt: Date.now(),
           };
-          shouldEndTurnAfterResolution = false;
         } else {
           player.cards[cardIndex] = drawNewCard(gameMode);
         }
@@ -2077,7 +2078,7 @@ export function useGameActions(partyId: string) {
         // Update Firestore with challenge results
         const updatePayload: Partial<Party> = {
           players: updatedPlayers,
-          drunkTimerLastSyncedAt: gameMode === 'can-cup' ? party.drunkTimerLastSyncedAt : Date.now(),
+          drunkTimerLastSyncedAt: party.drunkTimerLastSyncedAt ?? serverNow(),
           pendingCanCupSips: gameMode === 'can-cup'
             ? toPendingCanCupSipsField(nextPendingCanCupSips)
             : party.pendingCanCupSips ?? null,
@@ -2109,24 +2110,21 @@ export function useGameActions(partyId: string) {
 
         transaction.update(partyRef, {
           ...updatePayload,
+          ...(pendingCanCupReplacementChoice ? {} : advanceTurn(updatedPlayers, playerId)),
+          ...(gameMode === 'classic' ? classicTurn(party, updatedPlayers, 4, winnerId) : {}),
         });
 
 
       });
-
-      // End turn and decay mana intake
-      if (shouldEndTurnAfterResolution) {
-        await endTurn(playerId);
-      }
 
       return true;
     } catch (error) {
       console.error('Error resolving challenge:', error);
       throw error;
     }
-  }, [partyId, endTurn]);
+  };
 
-  const resolveCanCupReplacementChoice = useCallback(async (playerId: string, chosenCardId: string) => {
+  const resolveCanCupReplacementChoice = async (playerId: string, chosenCardId: string) => {
     const partyRef = doc(db, 'parties', partyId);
 
     try {
@@ -2134,6 +2132,7 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
 
         if (getGameMode(party) !== 'can-cup') {
           throw new Error('Replacement choice is only available in Can Cup');
@@ -2174,20 +2173,19 @@ export function useGameActions(partyId: string) {
         player.cards[pendingReplacementChoice.cardSlotIndex] = sanitizeCardForFirestore(chosenCard);
 
         transaction.update(partyRef, {
-          players: updatedPlayers,
+          ...advanceTurn(updatedPlayers, playerId),
           pendingCanCupReplacementChoice: null,
         });
       });
 
-      await endTurn(playerId);
       return true;
     } catch (error) {
       console.error('Error resolving Can Cup replacement choice:', error);
       throw error;
     }
-  }, [partyId, endTurn]);
+  };
 
-  const resolveCanCupFollowUpTarget = useCallback(async (playerId: string, targetId: string) => {
+  const resolveCanCupFollowUpTarget = async (playerId: string, targetId: string) => {
     const partyRef = doc(db, 'parties', partyId);
 
     try {
@@ -2195,6 +2193,7 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
         if (getGameMode(party) !== 'can-cup') {
           throw new Error('Pass-along targeting is only available in Can Cup');
         }
@@ -2284,7 +2283,7 @@ export function useGameActions(partyId: string) {
           pendingCanCupSips: toPendingCanCupSipsField(recalculatedPendingCanCupSips),
           pendingCanCupFollowUp: null,
           lastAction: chainedLastAction,
-          currentTurn: getNextTurnPlayerId(updatedPlayers, pendingFollowUp.turnOwnerId),
+          ...advanceTurn(updatedPlayers, pendingFollowUp.turnOwnerId),
         });
       });
       return true;
@@ -2292,9 +2291,9 @@ export function useGameActions(partyId: string) {
       console.error('Error resolving Can Cup pass-along target:', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
-  const resolveCanCupSips = useCallback(async (playerId: string) => {
+  const resolveCanCupSips = async (playerId: string) => {
     const partyRef = doc(db, 'parties', partyId);
 
     try {
@@ -2302,6 +2301,7 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
         if (getGameMode(party) !== 'can-cup') return;
         assertNoPendingCanCupFollowUp(party);
         assertNoPendingCanCupReplacementChoice(party);
@@ -2328,13 +2328,11 @@ export function useGameActions(partyId: string) {
           pendingCanCupSips: toPendingCanCupSipsField(recalculatedPendingCanCupSips),
         });
 
-        // Check for Can Cup winner
-        const cansToWin = getCanCupCansToWin(party);
-        const winnerId = checkCanCupWinner(updatedPlayers, cansToWin);
-        if (winnerId) {
+        const loserId = findCanCupLoser(updatedPlayers, getCanCupLimit(party));
+        if (loserId) {
           transaction.update(partyRef, {
             status: 'finished',
-            winner: winnerId,
+            winner: loserId,
           });
         }
       });
@@ -2343,10 +2341,10 @@ export function useGameActions(partyId: string) {
       console.error('Error resolving Can Cup sips:', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
   // Drink mana
-  const drinkMana = useCallback(async (playerId: string) => {
+  const drinkMana = async (playerId: string) => {
     const partyRef = doc(db, 'parties', partyId);
 
     try {
@@ -2354,6 +2352,13 @@ export function useGameActions(partyId: string) {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
+        const elapsed = clockUpdate(party, serverNow());
+        if (elapsed.status === 'finished') {
+          transaction.update(partyRef, elapsed);
+          return;
+        }
+        Object.assign(party, elapsed);
         const gameMode = getGameMode(party);
         const canCupSipsPerCan = getCanCupSipsPerCan(party);
         assertNoPendingCanCupFollowUp(party);
@@ -2362,6 +2367,7 @@ export function useGameActions(partyId: string) {
         const beforeStats = snapshotPlayerStats(party.players);
 
         const updatedPlayers = party.players.map(player => ({ ...player }));
+        if (party.currentTurn !== playerId || party.pendingChallenge) throw new Error('Vänta på din tur.');
         const actingPlayer = updatedPlayers.find((entry) => entry.id === playerId);
         if (!actingPlayer) {
           throw new Error('Player not found');
@@ -2373,6 +2379,7 @@ export function useGameActions(partyId: string) {
           const directSipResult = applyDirectSips(actingPlayer, 1, canCupSipsPerCan);
           targetDamageOverride = directSipResult.appliedSips;
         } else {
+          if (actingPlayer.mana >= (party.settings?.maxMana ?? GAME_CONFIG.MAX_MANA)) return;
           const manaGain = (party.settings?.manaDrinkAmount ?? GAME_CONFIG.MANA_DRINK_AMOUNT) *
             (actingPlayer.potionMultiplier?.value ?? 1);
           const newManaIntake = (actingPlayer.manaIntake || 0) + manaGain;
@@ -2388,19 +2395,19 @@ export function useGameActions(partyId: string) {
 
         transaction.update(partyRef, {
           players: updatedPlayers,
-          drunkTimerLastSyncedAt: gameMode === 'can-cup' ? party.drunkTimerLastSyncedAt : Date.now(),
+          drunkTimerLastSyncedAt: party.drunkTimerLastSyncedAt ?? serverNow(),
           lastAction: buildLastActionPayload({
             beforeStats,
             updatedPlayers,
             playerId,
             targetId: playerId,
             cardId: 'drink',
-            cardName: gameMode === 'can-cup' ? 'Manual Sip' : 'Drink Potion',
+            cardName: gameMode === 'can-cup' ? 'Manuell klunk' : 'Manadryck',
             cardType: gameMode === 'can-cup' ? 'canCupSip' : 'forceDrink',
             cardRarity: 'common',
             cardDescription: gameMode === 'can-cup'
               ? 'Log one sip from your active can.'
-              : `Drink ${party.settings?.manaDrinkAmount ?? GAME_CONFIG.MANA_DRINK_AMOUNT} mana.`,
+              : `Få upp till ${party.settings?.manaDrinkAmount ?? GAME_CONFIG.MANA_DRINK_AMOUNT} mana och lika mycket i berusning.`,
             manaCost: 0,
             targetDamageOverride,
             targetManaDeltaOverride: gameMode === 'can-cup' ? (targetDamageOverride ? -targetDamageOverride : 0) : undefined,
@@ -2414,16 +2421,17 @@ export function useGameActions(partyId: string) {
       console.error('Error drinking mana:', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
-  const godModeSwapCard = useCallback(async (playerId: string, oldCardId: string, newCardBase: import('../types/cards').CardBase) => {
+  const godModeSwapCard = async (playerId: string, oldCardId: string, newCardBase: import('../types/cards').CardBase) => {
     const partyRef = doc(db, 'parties', partyId);
     try {
       await runTransaction(db, async (transaction) => {
         const partyDoc = await transaction.get(partyRef);
         if (!partyDoc.exists()) throw new Error('Party not found');
         const party = partyDoc.data() as Party;
-        if (!party.settings?.godMode) throw new Error('God Mode is not enabled');
+        if (party.status !== 'playing') throw new Error('Matchen är inte aktiv.');
+        if (party.leaderId !== playerId || !party.settings?.godMode) throw new Error('God Mode is not enabled');
 
         const updatedPlayers = party.players.map(p => ({ ...p, cards: [...p.cards] }));
         const player = updatedPlayers.find(p => p.id === playerId);
@@ -2442,9 +2450,10 @@ export function useGameActions(partyId: string) {
       console.error('Error swapping card (God Mode):', error);
       throw error;
     }
-  }, [partyId]);
+  };
 
   return {
+    refreshBlockedHand,
     applyCardEffect,
     startChallengeCard,
     setReactionChallengeReady,

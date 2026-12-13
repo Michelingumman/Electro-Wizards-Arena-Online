@@ -17,6 +17,7 @@ export interface Player {
   id: string;
   name: string;
   mana: number;
+  score?: number;
   manaIntake: number;
   drunkSeconds?: number;
   canCup?: CanCupState;
@@ -127,6 +128,7 @@ export interface Party {
   currentTurn: string;
   status: 'waiting' | 'playing' | 'finished';
   leaderId: string;
+  turnsPlayed?: number;
   gameMode?: GameMode;
   winner?: string | null;
   settings?: GameSettings;
@@ -157,5 +159,6 @@ export interface GameSettings {
   drunkTimeLimitSeconds?: number;
   canCupSipsPerCan?: number;
   canCupCansToWin?: number;
+  classicRounds?: number;
   godMode?: boolean;
 }

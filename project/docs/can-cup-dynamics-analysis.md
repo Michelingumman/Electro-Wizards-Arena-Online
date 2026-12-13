@@ -1,5 +1,7 @@
 # Can Cup Mode - Mechanics and Balance Notes
 
+> Historical notes. In the revised Can Cup the first person to reach the empty-can limit loses. See [the play guide](spelideer.md).
+
 ## Core loop
 
 Can Cup is a real-time consumption race:

@@ -2,24 +2,40 @@ import { CardBase, CardRarity } from '../../../types/cards';
 
 export const RARE_CARDS: CardBase[] = [
   {
+    id: 'rhyme-relay',
+    name: 'Rimstafett',
+    description: 'Välj ett ord. Turas om att rimma utan upprepning. Först att tveka tappar 2 mana. Vinnaren får 2.',
+    manaCost: 2,
+    rarity: CardRarity.RARE,
+    type: 'challenge',
+    effect: {
+      type: 'challenge',
+      value: 0,
+      winnerEffect: { type: 'mana', value: 2 },
+      loserEffect: { type: 'mana', value: -2 },
+    },
+    isChallenge: true,
+    requiresTarget: true,
+  },
+  {
     id: 'duct-tape',
-    name: 'Balans i Bena',
-    description: 'Minska din drunkness med 3',
-    manaCost: 4,
+    name: 'Balans i benen',
+    description: 'Sänk din berusning med 6.',
+    manaCost: 3,
     rarity: CardRarity.RARE,
     type: 'normal',
     effect: {
       type: 'manaIntake',
-      value: -3
+      value: -6
     },
     requiresTarget: false,
     color: 'amber'
   },
   {
     id: 'bacta-spray',
-    name: 'Extra Liftkort',
-    description: 'Faa +2 mana och tillfaelligt hoegre manatak',
-    manaCost: 5,
+    name: 'Extra liftkort',
+    description: 'Få 2 mana, även över maxgränsen.',
+    manaCost: 0,
     rarity: CardRarity.RARE,
     type: 'normal',
     effect: {
@@ -31,9 +47,9 @@ export const RARE_CARDS: CardBase[] = [
   },
   {
     id: 'mana-drain',
-    name: 'Skidpass-Stoeld',
-    description: 'Stjael 5 mana fraan maalet',
-    manaCost: 5,
+    name: 'Skidpass-stöld',
+    description: 'Stjäl upp till 5 mana från målet.',
+    manaCost: 4,
     rarity: CardRarity.RARE,
     type: 'targeted',
     effect: {
@@ -45,9 +61,9 @@ export const RARE_CARDS: CardBase[] = [
   },
   {
     id: 'mana-transfer',
-    name: 'Lagspel i Liften',
-    description: 'Ge 4 mana fraan dig sjaelv till valfri spelare',
-    manaCost: 3,
+    name: 'Lagspel i liften',
+    description: 'Ge upp till 4 av dina mana till en annan spelare.',
+    manaCost: 0,
     rarity: CardRarity.RARE,
     type: 'targeted',
     effect: {
@@ -59,8 +75,8 @@ export const RARE_CARDS: CardBase[] = [
   },
   {
     id: 'sobering-potion',
-    name: 'Kall Duscha',
-    description: 'Nollstaell din drunkness',
+    name: 'Kall dusch',
+    description: 'Nollställ din berusning.',
     manaCost: 4,
     rarity: CardRarity.RARE,
     type: 'normal',
@@ -73,9 +89,9 @@ export const RARE_CARDS: CardBase[] = [
   },
   {
     id: 'mana-shield',
-    name: 'Hjaelm och Ryggskydd',
-    description: 'Blockera naesta riktade mana-drain',
-    manaCost: 4,
+    name: 'Hjälm och ryggskydd',
+    description: 'Blockera nästa riktade skada eller manastöld.',
+    manaCost: 1,
     rarity: CardRarity.RARE,
     type: 'normal',
     effect: {
@@ -87,9 +103,9 @@ export const RARE_CARDS: CardBase[] = [
   },
   {
     id: 'challice-of-focus',
-    name: 'Gemensam Vattenrunda',
-    description: 'Alla spelare minskar sin drunkness med 2',
-    manaCost: 5,
+    name: 'Vattenrunda',
+    description: 'Sänk allas berusning med 2.',
+    manaCost: 1,
     rarity: CardRarity.RARE,
     type: 'aoe',
     effect: {
@@ -101,36 +117,36 @@ export const RARE_CARDS: CardBase[] = [
   },
   {
     id: 'five-minute-breather',
-    name: 'Fem Minuters Frizon',
-    description: 'Minska din drunk-tid med 5:00',
-    manaCost: 5,
+    name: 'Frizon',
+    description: 'Dra av 90 sekunder från din klocka.',
+    manaCost: 4,
     rarity: CardRarity.RARE,
     type: 'normal',
     effect: {
       type: 'drunkTimer',
-      value: -300
+      value: -90
     },
     requiresTarget: false,
     color: 'teal'
   },
   {
     id: 'blame-shift',
-    name: 'Skyll Paa Naagon Annan',
-    description: 'Maalet faar +5:00 drunk-tid, en slumpad annan faar -5:00',
+    name: 'Skyll på någon',
+    description: 'Målet får 60 sekunder extra. En annan spelare får 60 sekunders avdrag.',
     manaCost: 5,
     rarity: CardRarity.RARE,
     type: 'targeted',
     effect: {
       type: 'drunkTimerShift',
-      value: 300
+      value: 60
     },
     requiresTarget: true,
     color: 'fuchsia'
   },
   {
     id: 'shot-contest',
-    name: 'Shotduell i Stugan',
-    description: 'Utmaning: vinnaren faar +2 mana, foerloraren faar +5 drunkness',
+    name: 'Stugduell',
+    description: 'Tävla i sten, sax, påse. Vinnaren får 2 mana, förloraren +5 i berusning.',
     manaCost: 4,
     rarity: CardRarity.RARE,
     type: 'challenge',

@@ -1,80 +1,49 @@
 # Electro Wizards Arena
 
-play by entering:
+[Live arena](https://earena.web.app/) · [Spelguide och förslag på nya kort och spel](project/docs/spelideer.md) · [Gränssnitt och teman](project/docs/design.md)
 
-        https://electroarenagames.web.app/
-        
-Electro Wizards Arena is a multiplayer card-based game built with TypeScript, React, Firebase, and TailwindCSS. Players join parties, play strategic cards, and compete in challenges. Meant to play over the table with other players.
+Classic Duel, Afterski Arena and Can Cup use React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Each room supports 2–10 players. Pubderbyt is a shared-phone game for 2–6 teams. Its score stays in the current tab.
 
-## Features
+## Local development
 
-- **Multiplayer**: Join parties and play with friends.
-- **Dynamic Cards**: Unique cards with special effects.
-- **Customizable Settings**: Adjust game parameters like health, mana, and more.
-- **Real-Time Gameplay**: Powered by Firebase.
+Use Node 22, Java 21 or newer and the Firebase CLI (`npm install --global firebase-tools`). Run these commands from the repository root.
 
-## Tech Stack
+```sh
+cd project
+npm ci
+npm run dev:local
+```
 
-- **Frontend**: React, TypeScript
-- **Backend**: Firebase Realtime Database
-- **Styling**: TailwindCSS
-- **Tooling**: Vite, ESLint, Prettier
+Open [the local arena](http://127.0.0.1:5173/). Check for **LOKAL TESTARENA**. This mode connects exclusively to the demonstration project `demo-electro-arena` on loopback. Auth runs on port 9099 and Firestore on 8080. The first run may download an emulator. Stop with Ctrl+C. Rooms are temporary.
 
-## Installation
+For two players, create a room in a normal window and open the invitation in a private window. Use separate browser profiles for additional players. Tabs in the same profile share a player identity. To test a group on one screen, open [Pubderbyt](http://127.0.0.1:5173/pubderbyt).
 
-1. Clone the repository:
+## Checks
 
-        git clone https://github.com/Michelingumman/Electro-Wizards-Arena-Online.git
+Run commands in `project/`. Playwright uses the standard Windows Chrome installation if available. Otherwise run `npx playwright install chromium` once.
 
-2. Navigate to the project directory:
+| Command | What it checks |
+| --- | --- |
+| `npm run test:local` | Runs the suite while the local arena and emulators are running. |
+| `npm test` | Starts a fresh emulator session and Vite, runs Playwright and shuts the session down. Stop the local arena first. |
+| `npm run typecheck` | TypeScript sources |
+| `npm run lint` | ESLint |
+| `npm run build` | Production build in `dist/` |
 
-        cd Electro-Wizards-Arena-Online
+The browser tests capture mobile and desktop views in `project/test-results/`. They use independent player sessions, including a ten-player room. For hands-on balance testing, follow [the playtest plan](project/docs/spelideer.md).
 
-3. Install dependicies:
+## Connected Firebase environment
 
-        npm install
+`npm run dev` and production builds use the deployed services configured in `project/.env`. Use `dev:local` for routine testing. Copy project-specific values into these variables for a connected environment.
 
-4. Start the development server
+```dotenv
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+```
 
-        npm run dev
-
-    or
-
-        npm run build
-
-----
-
-# Firebase Setup
-
-1. Create a Firebase project in the Firebase Console.
-2. Add your Firebase configuration in .env in /src:
-
-        VITE_FIREBASE_API_KEY=your_api_key
-        VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
-        VITE_FIREBASE_PROJECT_ID=your_project_id
-        VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-        VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-        VITE_FIREBASE_APP_ID=your_app_id
-
-3. initialize Firebase in firebase.json for emulators or hosting
-
-----
-
-# Scripts
-- npm run dev: Start development server.
-- npm run build: Build for production.
-- npm run lint: Run linter.
-- npm run preview: Preview production build.
-
-----
-
-# Folder Structure
-        src/
-        ├── components/    # React components
-        ├── config/        # Game and Firebase configuration
-        ├── hooks/         # Custom hooks
-        ├── pages/         # Application pages
-        ├── store/         # State management
-        ├── types/         # TypeScript interfaces
-        ├── utils/         # Helper utilities
+Optional clock synchronization also uses `VITE_ENABLE_RTDB_TIME_SYNC=true` and `VITE_FIREBASE_DATABASE_URL`. Existing Firebase rules are permissive. Review access controls before using the arena with untrusted players.
 

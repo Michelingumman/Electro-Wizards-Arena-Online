@@ -128,8 +128,10 @@ const CAN_CUP_RARITY_WEIGHTS: Record<CardRarity, number> = {
   [CardRarity.LEGENDARY]: 0.10,
 };
 
-function getCardPoolForMode(gameMode: GameMode): CardBase[] {
-  return gameMode === 'can-cup' ? CAN_CUP_CARD_POOL : CARD_POOL;
+export function getCardPoolForMode(gameMode: GameMode): CardBase[] {
+  if (gameMode === 'can-cup') return CAN_CUP_CARD_POOL;
+  if (gameMode !== 'classic') return CARD_POOL;
+  return CARD_POOL.filter(card => !['drunkTimer', 'drunkTimerShift', 'drunkestTimer', 'leastDrunkForceDrink'].includes(card.effect.type));
 }
 
 function getRandomRarity(weightsConfig: Record<CardRarity, number>): CardRarity {
@@ -187,7 +189,7 @@ function buildDrawnCard(card: CardBase): CardBase {
     const twister = CAN_CUP_TONGUE_TWISTERS[Math.floor(Math.random() * CAN_CUP_TONGUE_TWISTERS.length)];
     return {
       ...card,
-      description: `"${twister}"`,
+      description: `Läs felfritt: "${twister}" Missar du förlorar du 4 klunkar.`,
       id: generateCardId(),
     };
   }
@@ -202,27 +204,20 @@ function buildDrawnCard(card: CardBase): CardBase {
  * Generates the initial hand of cards for a player.
  */
 export function generateInitialCards(gameMode: GameMode = 'classic'): CardBase[] {
-  const cards: CardBase[] = [];
-  const stats = {
-    common: 0,
-    rare: 0,
-    epic: 0,
-    legendary: 0,
-    total: 0
-  };
-
-  while (cards.length < GAME_CONFIG.CARDS_PER_HAND) {
-    const card = drawNewCard(gameMode); // Use the weighted draw logic
-    cards.push(card);
-
-    if (card.rarity) {
-      stats[card.rarity.toLowerCase() as keyof typeof stats]++;
-      stats.total++;
-    }
+  const pool = getCardPoolForMode(gameMode);
+  const pick = (options: CardBase[]) => options[Math.floor(Math.random() * options.length)];
+  const cheap = pool.filter(card => card.rarity === CardRarity.COMMON && card.manaCost <= 1 &&
+    (card.effect.type === 'damage' || card.effect.type === 'canCupSip' || card.effect.type === 'canCupAoESip' || card.effect.type === 'roulette'));
+  const hand = [pick(cheap)];
+  while (hand.length < GAME_CONFIG.CARDS_PER_HAND) {
+    const rarity = getRandomRarity(getWeightsForMode(gameMode));
+    const remaining = pool.filter(card => !hand.includes(card) && card.effect.type !== 'canCupGiveEmptyCan'
+      && card.effect.type !== 'canCupTopUp' && (card.rarity !== CardRarity.LEGENDARY ||
+        !hand.some(item => item.rarity === CardRarity.LEGENDARY)));
+    const options = remaining.filter(card => card.rarity === rarity);
+    hand.push(pick(options.length ? options : remaining));
   }
-
-  console.log('Generated initial cards:', cards, 'Card Stats:', stats);
-  return cards;
+  return hand.map(buildDrawnCard);
 }
 
 /**

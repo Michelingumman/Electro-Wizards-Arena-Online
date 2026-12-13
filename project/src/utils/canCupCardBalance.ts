@@ -12,7 +12,7 @@ function getBaseCardName(name: string): string {
 }
 
 function isRemovedBottomsUpPrepCard(card: Pick<CardBase, 'name' | 'effect'>): boolean {
-  return getBaseCardName(card.name) === REMOVED_CARD_NAME || card.effect.type === 'canCupBottomsUpPrep';
+  return getBaseCardName(card.name) === REMOVED_CARD_NAME || String(card.effect.type) === 'canCupBottomsUpPrep';
 }
 
 function setCanCupPlayCost(card: CardBase, playCost: number): CardBase {

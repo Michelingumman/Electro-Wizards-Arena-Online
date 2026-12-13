@@ -1,5 +1,5 @@
 import { Party } from '../../../types/game';
-import { Sword, Heart, Droplet, Zap, Wine, Target, Sparkles, ArrowRight } from 'lucide-react';
+import { Sword, Heart, Zap, Wine, Target, Sparkles, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 

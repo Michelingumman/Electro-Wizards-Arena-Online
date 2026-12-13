@@ -1,14 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useGameStore } from '../store/gameStore';
-import { Card, Party, PendingCanCupFollowUp, PendingCanCupReplacementChoice, PendingCanCupSipResolution, isAfterskiMode } from '../types/game';
+import { Card, Party, PendingCanCupFollowUp, PendingCanCupReplacementChoice, PendingCanCupSipResolution, GameSettings } from '../types/game';
 import { useGameActions } from '../hooks/useGameActions';
 import { useGameState } from '../hooks/useGameState';
 import { usePartyActions } from '../hooks/usePartyActions';
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { getMode } from '../config/modes';
+import { clockUpdate } from '../utils/matchRules';
+import { doc, runTransaction } from 'firebase/firestore';
+import { db, serverNow } from '../lib/firebase';
 import { GAME_CONFIG } from '../config/gameConfig';
 import clsx from 'clsx';
+import { GameHeader } from '../components/game/classic/GameHeader';
+import { GameStatus } from '../components/game/classic/GameStatus';
 import { GameClassicUI } from '../components/game/classic/GameClassicUI';
 import { GameModernUI } from '../components/game/modern/GameModernUI';
 import { isCanCupNoSetupChallengeCard, isCanCupReactionChallengeCard } from '../utils/canCupChallengeHelpers';
@@ -22,6 +26,7 @@ export function Game() {
   const [challengeSetupCard, setChallengeSetupCard] = useState<Card | null>(null);
   const {
     applyCardEffect,
+    refreshBlockedHand,
     startChallengeCard,
     setReactionChallengeReady,
     pressReactionChallenge,
@@ -37,128 +42,39 @@ export function Game() {
 
   useGameState(partyId);
 
-  // Drunkness + drunk-timer sync
+  const [notice, setNotice] = useState('');
   useEffect(() => {
-    if (!party || party.status !== 'playing') return;
-    if (party.gameMode === 'can-cup') return;
+    if (!notice) return;
+    const timeout = setTimeout(() => setNotice(''), 4000);
+    return () => clearTimeout(timeout);
+  }, [notice]);
 
-    const SYNC_INTERVAL_MS = 5_000;
-    let isUpdating = false;
-
-    const decayInterval = setInterval(async () => {
-      if (isUpdating) return;
-      isUpdating = true;
-
+  const hasIntake = party?.players.some(player => player.manaIntake > 0);
+  useEffect(() => {
+    if (!hasIntake || party?.status !== 'playing' || party.gameMode === 'can-cup') return;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      // Let the host sync normally. Stagger backups when their phone is asleep.
+      const latest = useGameStore.getState();
+      if (latest.party?.id !== partyId || !latest.currentPlayer) return;
+      const { players, leaderId, drunkTimerLastSyncedAt } = latest.party;
+      const slot = latest.currentPlayer.id === leaderId ? 0 : 1 + players.findIndex(p => p.id === latest.currentPlayer?.id);
+      if (serverNow() - (drunkTimerLastSyncedAt ?? 0) < 4000 + slot * 2000) return;
+      const ref = doc(db, 'parties', partyId);
       try {
-        const partyRef = doc(db, 'parties', partyId);
-        await runTransaction(db, async (transaction) => {
-          const partySnapshot = await transaction.get(partyRef);
-          if (!partySnapshot.exists()) return;
-
-          const partyData = partySnapshot.data() as Party;
-          if (!partyData || partyData.status !== 'playing') return;
-          if (!Array.isArray(partyData.players) || partyData.players.length === 0) return;
-
-          const now = Date.now();
-          const lastSyncedAt = typeof partyData.drunkTimerLastSyncedAt === 'number'
-            ? partyData.drunkTimerLastSyncedAt
-            : now;
-          const elapsedSeconds = Math.max(0, Math.floor((now - lastSyncedAt) / 1000));
-
-          if (elapsedSeconds <= 0) return;
-
-          const decayRate = partyData.settings?.manaIntakeDecayRate ?? GAME_CONFIG.MANA_INTAKE_DECAY_RATE;
-          const drunkThreshold = partyData.settings?.drunkThreshold ?? GAME_CONFIG.DRUNK_THRESHOLD;
-          const decayAmount = (decayRate / 60) * elapsedSeconds;
-          const gameMode = partyData.gameMode ?? 'classic';
-          const isModernMode = isAfterskiMode(gameMode);
-          const drunkTimeLimitSeconds = Math.max(
-            1,
-            Math.round(partyData.settings?.drunkTimeLimitSeconds ?? GAME_CONFIG.DRUNK_TIME_LIMIT_SECONDS)
-          );
-          const hasIntake = partyData.players.some((player) => (player.manaIntake ?? 0) > 0);
-          if (!hasIntake) return;
-
-          const updatedPlayers = partyData.players.map((player) => {
-            const currentIntake = typeof player.manaIntake === 'number' ? player.manaIntake : 0;
-            const newIntake = Math.max(0, currentIntake - decayAmount);
-            const wasDrunk = currentIntake >= drunkThreshold * 0.8;
-            const nextDrunkSeconds = Math.max(
-              0,
-              Math.round((player.drunkSeconds ?? 0) + (isModernMode && wasDrunk ? elapsedSeconds : 0))
-            );
-
-            return {
-              ...player,
-              manaIntake: parseFloat(newIntake.toFixed(2)),
-              isDrunk: newIntake >= drunkThreshold * 0.8,
-              drunkSeconds: nextDrunkSeconds,
-            };
-          });
-
-          const updatePayload: {
-            players: Party['players'];
-            drunkTimerLastSyncedAt: number;
-            lastUpdate: ReturnType<typeof serverTimestamp>;
-            status?: Party['status'];
-            winner?: string;
-          } = {
-            players: updatedPlayers,
-            drunkTimerLastSyncedAt: now,
-            lastUpdate: serverTimestamp(),
-          };
-
-          if (isModernMode) {
-            const hasReachedDrunkTimeLimit = updatedPlayers.some(
-              (player) => (player.drunkSeconds ?? 0) >= drunkTimeLimitSeconds
-            );
-
-            if (hasReachedDrunkTimeLimit) {
-              const winnerPool = updatedPlayers.filter(
-                (player) => (player.drunkSeconds ?? 0) < drunkTimeLimitSeconds
-              );
-              const rankingPool = winnerPool.length > 0 ? winnerPool : updatedPlayers;
-              const winner = [...rankingPool].sort((left, right) => {
-                const leftDrunkSeconds = left.drunkSeconds ?? 0;
-                const rightDrunkSeconds = right.drunkSeconds ?? 0;
-                if (leftDrunkSeconds !== rightDrunkSeconds) {
-                  return leftDrunkSeconds - rightDrunkSeconds;
-                }
-                const leftIntake = left.manaIntake ?? 0;
-                const rightIntake = right.manaIntake ?? 0;
-                if (leftIntake !== rightIntake) {
-                  return leftIntake - rightIntake;
-                }
-                return right.mana - left.mana;
-              })[0];
-
-              if (winner) {
-                updatePayload.status = 'finished';
-                updatePayload.winner = winner.id;
-              }
-            }
-          }
-
-          transaction.update(partyRef, updatePayload);
+        await runTransaction(db, async transaction => {
+          const snapshot = await transaction.get(ref);
+          const data = snapshot.data() as Party | undefined;
+          const now = serverNow();
+          if (!data || data.status !== 'playing' || now - (data.drunkTimerLastSyncedAt ?? 0) < 4000) return;
+          transaction.update(ref, clockUpdate(data, now));
         });
-      } catch (error) {
-        console.error('Error in mana decay sync:', error);
-      } finally {
-        isUpdating = false;
+      } catch {
+        setNotice('Väntar på anslutning för att synka tiden.');
       }
-    }, SYNC_INTERVAL_MS);
-
-    return () => clearInterval(decayInterval);
-  }, [partyId, party?.status, party?.gameMode]);
-
-  const validPlayers = [
-    'adam', 'madde', 'markus', 'oskar', 'jesper', 'said', 'BORGMÄSTAREN',
-    'babis', 'admin', 'charlie', 'pim', 'siadman', 'linus', 'limpan',
-    'master', 'master1', 'master2', 'master3', 'slave', 'slave1', 'slave2', 'slave3',
-    'SB', 'limpan_döda_mig_inte', 'ollanbollan', 'ollan', 'The_Boss',
-    'The_Frowning_Friends', 'The_Smiling_Friends', 'papis', 'left', 'pc', 'inco',
-    'right', 'phone', 'fellan', 'felix', 'top', 'bot', 'test'
-  ];
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [hasIntake, partyId, party?.status, party?.gameMode]);
 
   const isCurrentTurn = Boolean(party?.currentTurn === currentPlayer?.id);
   const isLeader = Boolean(currentPlayer?.isLeader);
@@ -176,24 +92,13 @@ export function Game() {
   const hasPendingCanCupSipForCurrentPlayer = Boolean(pendingCanCupSipForCurrentPlayer);
   const hasPendingCanCupFollowUp = Boolean(party?.pendingCanCupFollowUp);
   const hasPendingCanCupReplacementChoice = Boolean(party?.pendingCanCupReplacementChoice);
-  const hasValidPlayer = party?.players.some((player) => validPlayers.includes(player.name.toLowerCase())) ?? false;
-  const canStart = Boolean(
-    party?.status === 'waiting' &&
-    isLeader &&
-    (party?.players.length ?? 0) >= 2 &&
-    hasValidPlayer
-  );
+  const canStart = Boolean(party && party.status !== 'playing' && isLeader &&
+    party.players.length >= GAME_CONFIG.MIN_PLAYERS_TO_START);
   const isUntargetablePlayer = (player?: Party['players'][number] | null) =>
     Boolean(player?.effects?.some((effect) => effect.type === 'untargetable' && effect.duration > 0));
-  const showNoValidPlayersWarning = Boolean(
-    party?.status === 'waiting' &&
-    isLeader &&
-    (party?.players.length ?? 0) >= 2 &&
-    !hasValidPlayer
-  );
 
   useEffect(() => {
-    if (!usesArenaLayout) return;
+    if (!usesArenaLayout || party?.status !== 'playing') return;
 
     const previousBodyOverflow = document.body.style.overflow;
     const previousHtmlOverflow = document.documentElement.style.overflow;
@@ -208,7 +113,14 @@ export function Game() {
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousHtmlOverflow;
     };
-  }, [usesArenaLayout]);
+  }, [usesArenaLayout, party?.status]);
+
+  useEffect(() => {
+    if (party?.status !== 'playing' || !isCurrentTurn) {
+      setSelectedCard(null);
+      setChallengeSetupCard(null);
+    }
+  }, [party?.status, isCurrentTurn]);
 
   const handlePlayCard = async (card: Card) => {
     if (!currentPlayer || !isCurrentTurn) return;
@@ -216,15 +128,6 @@ export function Game() {
     if (hasPendingCanCupFollowUp) return;
     if (hasPendingCanCupReplacementChoice) return;
     if (hasPendingCanCupSipForCurrentPlayer) return;
-
-    const isDrunk = currentPlayer.isDrunk;
-    const isMiss = isDrunk && Math.random() < 0.2;
-
-    if (isMiss) {
-      setSelectedCard(null);
-      await new Promise(resolve => setTimeout(resolve, 500));
-      return;
-    }
 
     const isChallenge = isChallengeCard(card);
 
@@ -240,6 +143,7 @@ export function Game() {
             setSelectedCard(null);
             setChallengeSetupCard(null);
           } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'Försök igen.');
             console.error('Error starting challenge:', error);
           }
         } else {
@@ -256,6 +160,7 @@ export function Game() {
         await applyCardEffect(currentPlayer.id, currentPlayer.id, card);
         setSelectedCard(null);
       } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Försök igen.');
         console.error('Error playing card:', error);
       }
     }
@@ -263,7 +168,7 @@ export function Game() {
 
   const handleTargetSelect = async (targetId: string) => {
     const targetPlayer = party?.players.find(p => p.id === targetId);
-    if (!targetPlayer) return;
+    if (!targetPlayer || !currentPlayer) return;
 
     const isUntargetable = isUntargetablePlayer(targetPlayer);
     const allowsSelfTarget = Boolean(selectedCard?.canTargetSelf && currentPlayer?.id === targetId);
@@ -275,6 +180,7 @@ export function Game() {
       try {
         await resolveCanCupFollowUpTarget(currentPlayer.id, targetId);
       } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Försök igen.');
         console.error('Error resolving Can Cup pass-along target:', error);
       }
       return;
@@ -283,19 +189,11 @@ export function Game() {
     if (!currentPlayer || !selectedCard || !isCurrentTurn) return;
     if (hasPendingCanCupSipForCurrentPlayer) return;
 
-    const isDrunk = currentPlayer.isDrunk;
-    const isMiss = isDrunk && Math.random() < 0.2;
-
-    if (isMiss) {
-      setSelectedCard(null);
-      await new Promise(resolve => setTimeout(resolve, 500));
-      return;
-    }
-
     try {
       await applyCardEffect(currentPlayer.id, targetId, selectedCard);
       setSelectedCard(null);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error applying card effect:', error);
     }
   };
@@ -305,23 +203,13 @@ export function Game() {
     if (!currentPlayer || !challengeCard || !isCurrentTurn) return;
     if (hasPendingCanCupFollowUp) return;
     if (hasPendingCanCupReplacementChoice) return;
-    if (hasPendingCanCupSipForCurrentPlayer) return;
-
-    let finalWinnerId = winnerId;
-    let finalLoserId = loserId;
-
-    const isDrunk = currentPlayer.isDrunk;
-    const isMiss = isDrunk && Math.random() < 0.2;
-
-    if (isMiss) {
-      finalWinnerId = loserId;
-      finalLoserId = winnerId;
-    }
+    if (hasPendingCanCupSipForCurrentPlayer && !party?.pendingChallenge) return;
 
     try {
-      await resolveChallengeCard(currentPlayer.id, finalWinnerId, finalLoserId, challengeCard);
+      await resolveChallengeCard(currentPlayer.id, winnerId, loserId, challengeCard);
       setSelectedCard(null);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error resolving challenge:', error);
     }
   };
@@ -335,6 +223,7 @@ export function Game() {
       setChallengeSetupCard(null);
       setSelectedCard(null);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error starting challenge:', error);
     }
   };
@@ -358,6 +247,7 @@ export function Game() {
     try {
       await setReactionChallengeReady(currentPlayer.id);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error setting reaction ready state:', error);
     }
   };
@@ -368,6 +258,7 @@ export function Game() {
     try {
       await pressReactionChallenge(currentPlayer.id, reactionTimeMs);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error pressing reaction challenge:', error);
     }
   };
@@ -378,6 +269,7 @@ export function Game() {
     try {
       await dismissReactionChallengeResults(currentPlayer.id);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error dismissing reaction challenge results:', error);
     }
   };
@@ -389,6 +281,7 @@ export function Game() {
     try {
       await drinkMana(currentPlayer.id);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error drinking mana:', error);
     }
   };
@@ -400,6 +293,7 @@ export function Game() {
     try {
       await resolveCanCupSips(currentPlayer.id);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error resolving pending Can Cup sips:', error);
     }
   };
@@ -409,6 +303,7 @@ export function Game() {
     try {
       await resolveCanCupReplacementChoice(currentPlayer.id, chosenCardId);
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error resolving Can Cup replacement choice:', error);
     }
   };
@@ -416,8 +311,9 @@ export function Game() {
   const handleStartGame = async () => {
     if (!canStart) return;
     try {
-      await startGame(partyId);
+      await startGame(partyId, party?.status === 'finished');
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error starting game:', error);
     }
   };
@@ -425,23 +321,24 @@ export function Game() {
   const handleLeaveParty = async () => {
     if (!party || !currentPlayer) return;
     try {
-      await leaveParty(party.id, currentPlayer.id, true);
+      await leaveParty(party.id, currentPlayer.id);
       navigate('/');
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Försök igen.');
       console.error('Error leaving party:', error);
     }
   };
 
-  const handleUpdateSettings = async (settings: any) => {
+  const handleUpdateSettings = async (settings: GameSettings) => {
     await updateGameSettings(settings, partyId);
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-gradient-to-b from-gray-900 to-purple-900">
+      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-[var(--felt)]">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-purple-500 mx-auto mb-4"></div>
-          <p className="text-xl text-purple-100">Loading game...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[var(--gold)] mx-auto mb-4"></div>
+          <p className="text-xl text-purple-100">Hämtar rummet…</p>
         </div>
       </div>
     );
@@ -449,25 +346,27 @@ export function Game() {
 
   if (error || !party || !currentPlayer) {
     return (
-      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-gradient-to-b from-gray-900 to-purple-900">
+      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-[var(--felt)]">
         <div className="text-center">
-          <p className="text-xl text-red-400 mb-4">{error || 'Game not found'}</p>
-          <button onClick={() => navigate('/')} className="text-purple-400 hover:text-purple-300">
-            Return Home
+          <p className="text-xl text-red-400 mb-4">{error || 'Rummet hittades inte.'}</p>
+          <button onClick={() => navigate('/')} className="text-purple-400 hover:text-[var(--gold)]">
+            Till startsidan
           </button>
         </div>
       </div>
     );
   }
 
-  const isPlayerDrunk = currentPlayer?.isDrunk || false;
   const props = {
     party,
     currentPlayer,
     isLeader,
     canStart,
     isCurrentTurn,
-    showNoValidPlayersWarning,
+    onRefreshHand: async () => {
+      try { await refreshBlockedHand(currentPlayer.id); }
+      catch { setNotice('Kunde inte byta hand. Försök igen.'); }
+    },
     onPlayCard: handlePlayCard,
     onTargetSelect: handleTargetSelect,
     onChallengeResolve: handleChallengeResolve,
@@ -494,18 +393,18 @@ export function Game() {
 
   return (
     <div
+      data-mode={getMode(gameMode).id}
       className={clsx(
-        "bg-gradient-to-b from-gray-900 to-purple-900 relative",
-        usesArenaLayout ? "overflow-hidden" : "min-h-screen min-h-[100dvh] overflow-auto",
-        isPlayerDrunk && "drunk-player-view"
+        "game-shell relative",
+        "flex flex-col",
+        usesArenaLayout && party.status === 'playing' ? "overflow-hidden" : "min-h-[calc(100dvh-var(--sat)-var(--sab))]",
       )}
-      style={usesArenaLayout ? { height: 'calc(var(--app-height, 100dvh) - var(--sat, 0px) - var(--sab, 0px))' } : undefined}
+      style={usesArenaLayout && party.status === 'playing' ? { height: 'calc(var(--app-height, 100dvh) - var(--sat, 0px) - var(--sab, 0px))' } : undefined}
     >
-      {isPlayerDrunk && (
-        <div className="absolute inset-0 backdrop-blur-sm pointer-events-none z-10 bg-amber-900/10" />
-      )}
+      {notice && <div role="alert" className="fixed inset-x-4 top-14 z-[210] mx-auto max-w-md rounded-xl bg-rose-950 p-3 text-center text-white">{notice}</div>}
 
-      {gameMode === 'classic' ? (
+      <GameHeader {...props} />
+      {party.status !== 'playing' ? <GameStatus {...props} /> : gameMode === 'classic' ? (
         <GameClassicUI {...props} />
       ) : (
         <GameModernUI {...props} />

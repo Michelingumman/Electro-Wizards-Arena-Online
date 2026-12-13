@@ -1,5 +1,7 @@
 # Electro Wizards Arena - Game Dynamics and Mechanics Analysis
 
+> Historical notes from before the balance changes. See [the play guide](spelideer.md) and the current lobby for live rules.
+
 ## Scope and intent
 
 This document maps the current gameplay system, identifies balance and UX issues, and proposes practical pivots for a "party-first" vibe. The target is a fun social game loop, not a simulation of real drinking behavior.

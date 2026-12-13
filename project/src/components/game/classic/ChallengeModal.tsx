@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Card, Player } from '../../../types/game';
-import { Trophy, Wine, X } from 'lucide-react';
+import { ArenaDialog } from '../../ui/ArenaDialog';
 import { Button } from '../../ui/Button';
-import { motion, AnimatePresence } from 'framer-motion';
 import { isNamingChallengeCard } from '../../../utils/challengeCard';
 
 interface ChallengeModalProps {
@@ -32,9 +31,9 @@ export function ChallengeModal({
   }, [winnerId, loserId]);
 
   const eligiblePlayers = eligiblePlayerIds && eligiblePlayerIds.length > 0
-    ? players.filter((player) => eligiblePlayerIds.includes(player.id))
+    ? eligiblePlayerIds.flatMap(id => players.filter(player => player.id === id))
     : players;
-  const currentPlayerName = players.find((player) => player.id === currentPlayerId)?.name ?? 'Host';
+  const currentPlayerName = players.find((player) => player.id === currentPlayerId)?.name ?? 'Värden';
 
   const isEffectObject = (effect: unknown): effect is { type: string; value: number } => {
     if (!effect || typeof effect !== 'object') return false;
@@ -66,7 +65,7 @@ export function ChallengeModal({
       if (card.id === 'ol-havf') {
         return {
           winEffect: '+5 Mana',
-          loseEffect: '+10 Drunkness',
+          loseEffect: '+10 i berusning',
         };
       }
       if (card.id === 'got-big-muscles') {
@@ -78,54 +77,60 @@ export function ChallengeModal({
       if (card.id === 'shot-contest') {
         return {
           winEffect: '+2 Mana',
-          loseEffect: '+6 Drunkness',
+          loseEffect: '+6 i berusning',
         };
       }
       if (card.id === 'shot-master') {
         return {
-          winEffect: 'Drunkness reset to 0',
-          loseEffect: 'Drunkness doubled',
+          winEffect: 'Nykter',
+          loseEffect: 'Dubbel berusning',
         };
       }
       if (isNamingChallengeCard(card)) {
         const value = card.effect.winnerEffect?.value || card.effect.challenge?.winnerEffect?.value || 4;
         return {
-          winEffect: `Steal ${value} mana from loser`,
-          loseEffect: `Lose ${value} mana`,
+          winEffect: `Stjäl ${value} mana`,
+          loseEffect: `Förlora ${value} mana`,
         };
       }
 
       return {
-        winEffect: 'Effect decided by challenge host',
-        loseEffect: 'Effect decided by challenge host',
+        winEffect: 'Värden avgör',
+        loseEffect: 'Värden avgör',
       };
     } catch (error) {
       console.error('Error determining challenge effects:', error);
       return {
-        winEffect: 'Effects could not be determined',
-        loseEffect: 'Effects could not be determined'
+        winEffect: 'Se korttexten',
+        loseEffect: 'Se korttexten'
       };
     }
   };
 
   // Helper to get human-readable description of an effect
   const getEffectDescription = (effect: { type: string; value: number } | null) => {
-    if (!effect) return 'No effect';
+    if (!effect) return 'Ingen effekt';
 
     try {
       switch (effect.type) {
         case 'mana':
           return `${effect.value > 0 ? '+' : ''}${effect.value} Mana`;
         case 'manaIntake':
-          return `${effect.value > 0 ? '+' : ''}${effect.value} Drunkness`;
+          return `${effect.value > 0 ? '+' : ''}${effect.value} i berusning`;
         case 'manaBurn':
           return `${effect.value > 0 ? '-' : ''}${effect.value} Mana`;
         case 'manaStealer':
-          return `Steal ${effect.value} Mana`;
+          return `Stjäl ${effect.value} mana`;
+        case 'resetIntake':
         case 'resetManaIntake':
-          return `Reset Drunkness to 0`;
+          return 'Nykter';
+        case 'manaIntakeMultiplier':
         case 'manaIntakeMultiply':
-          return `Multiply Drunkness by ${effect.value}`;
+          return `Berusning ×${effect.value}`;
+        case 'fellan_won':
+          return 'Full mana';
+        case 'fellan_lost':
+          return 'Förlora all mana';
         case 'heal':
           return `${effect.value > 0 ? '+' : ''}${effect.value} Mana`;
         case 'damage':
@@ -133,32 +138,32 @@ export function ChallengeModal({
         case 'manaRefill':
           return `${effect.value > 0 ? '+' : ''}${effect.value} Mana`;
         case 'canCupSip':
-          return `${effect.value} Sip${effect.value === 1 ? '' : 's'}`;
+          return `−${effect.value} klunkar`;
         case 'canCupWater':
-          return `+${effect.value} Water Sip${effect.value === 1 ? '' : 's'}`;
+          return `+${effect.value} vatten`;
         case 'canCupDeflect':
-          return `+${effect.value} Water Sip${effect.value === 1 ? '' : 's'}`;
+          return `+${effect.value} vatten`;
         case 'canCupTopUp':
-          return `Top up ${effect.value} sip${effect.value === 1 ? '' : 's'}`;
+          return `Fyll på ${effect.value} klunkar`;
         case 'null':
-          return 'No direct effect';
+          return 'Ingen direkt effekt';
         default:
           return `${effect.type}: ${effect.value}`;
       }
     } catch (err) {
       console.error('Error parsing effect description:', err, effect);
-      return 'Effect parsing error';
+      return 'Se korttexten';
     }
   };
 
   const handleConfirm = () => {
     if (!winnerId || !loserId) {
-      setError('Please select both a winner and loser');
+      setError('Välj vinnare och förlorare.');
       return;
     }
 
     if (winnerId === loserId) {
-      setError('Winner and loser cannot be the same player');
+      setError('Välj två olika spelare.');
       return;
     }
 
@@ -166,196 +171,62 @@ export function ChallengeModal({
       onConfirm(winnerId, loserId);
     } catch (error) {
       console.error('Error confirming challenge:', error);
-      setError('Failed to resolve challenge. Please try again.');
+      setError('Kunde inte avgöra utmaningen. Försök igen.');
     }
   };
 
   const canConfirm = winnerId && loserId && winnerId !== loserId;
   const effects = getChallengeEffects();
+  if (card.challengeOutcomeRule === 'owner-safe' && loserId === currentPlayerId) {
+    effects.loseEffect = 'Ingen extra kostnad';
+  }
 
-  // Enhanced card styling based on its color
-  const cardColorClass = card.color ?
-    `from-${card.color}-600 to-${card.color}-800` :
-    'from-purple-600 to-purple-900';
+  const group = card.name === 'Flamingon' || card.name.startsWith('Kategori');
+  const tongue = card.name === 'Tungvrickaren' && eligiblePlayers.length === 2;
+  const chooseLoser = (id: string) => {
+    setLoserId(id);
+    setWinnerId(eligiblePlayers.find(p => p.id !== id)?.id ?? '');
+  };
 
-  return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-      >
-        <motion.div
-          initial={{ scale: 0.95, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.95, opacity: 0 }}
-          className={`w-full max-w-md bg-gradient-to-br ${cardColorClass} rounded-lg shadow-xl border border-gray-700/50 overflow-hidden`}
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-gray-700/50">
-            <div>
-              <h3 className="text-lg font-semibold text-purple-100">{card.name}</h3>
-              <p className="text-sm text-gray-300">Challenge Resolution · {currentPlayerName}</p>
-            </div>
-            <button
-              onClick={onCancel}
-              className="p-1 text-gray-400 hover:text-gray-300 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Content */}
-          <div className="p-4 space-y-4">
-            <div className="bg-black/20 rounded-lg p-3">
-              <p className="text-sm text-gray-200">{card.description}</p>
-            </div>
-
-            {/* Error message if any */}
-            {error && (
-              <div className="bg-red-900/30 border border-red-700 rounded-lg p-2 text-sm text-red-200">
-                {error}
-              </div>
-            )}
-
-            {/* Winner/Loser Selection */}
-            {card.name === 'Tungvrickaren' && eligiblePlayers.length >= 2 ? (
-              <div className="space-y-3 bg-black/20 rounded-lg p-4 border border-purple-500/20">
-                <p className="text-center text-sm font-medium text-purple-200">
-                  Lyckades {eligiblePlayers[1]?.name} läsa tungvrickaren felfritt?
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={() => {
-                      setWinnerId(eligiblePlayers[1].id);
-                      setLoserId(eligiblePlayers[0].id);
-                    }}
-                    className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-all ${winnerId === eligiblePlayers[1].id
-                      ? 'bg-emerald-600/90 border-emerald-400 text-white shadow-[0_0_15px_rgba(52,211,153,0.4)]'
-                      : 'bg-gray-800/50 border-gray-600 text-gray-300 hover:bg-gray-700/50'
-                      }`}
-                  >
-                    <span className="font-bold text-sm">Godkänd (Pass)</span>
-                    <span className="text-[10px] opacity-80 mt-1">Ingen dricker</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setWinnerId(eligiblePlayers[0].id);
-                      setLoserId(eligiblePlayers[1].id);
-                    }}
-                    className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-all ${winnerId === eligiblePlayers[0].id
-                      ? 'bg-rose-600/90 border-rose-400 text-white shadow-[0_0_15px_rgba(244,63,94,0.4)]'
-                      : 'bg-gray-800/50 border-gray-600 text-gray-300 hover:bg-gray-700/50'
-                      }`}
-                  >
-                    <span className="font-bold text-sm">Underkänd (Fail)</span>
-                    <span className="text-[10px] opacity-80 mt-1">{eligiblePlayers[1]?.name} dricker 3</span>
-                  </button>
-                </div>
-              </div>
-            ) : card.name === 'Flamingon' ? (
-              <div className="space-y-3 bg-black/20 rounded-lg p-4 border border-fuchsia-500/20">
-                <p className="text-center text-sm font-medium text-fuchsia-200">
-                  Vem tappade balansen först? (Who lost first?)
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {eligiblePlayers.map(player => (
-                    <button
-                      key={player.id}
-                      onClick={() => {
-                        setLoserId(player.id);
-                        // Just set winner to whoever isn't the loser to satisfy canConfirm.
-                        // Flamingo has null winner effect anyway.
-                        const anyWinner = eligiblePlayers.find(p => p.id !== player.id);
-                        if (anyWinner) setWinnerId(anyWinner.id);
-                      }}
-                      className={`py-2 px-3 rounded-lg border text-sm transition-all truncate ${loserId === player.id
-                        ? 'bg-fuchsia-600/90 border-fuchsia-400 text-white shadow-[0_0_15px_rgba(217,70,239,0.4)]'
-                        : 'bg-gray-800/50 border-gray-600 text-gray-300 hover:bg-gray-700/50'
-                        }`}
-                    >
-                      {player.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="space-y-2">
-                  <label className="block text-sm font-medium text-purple-200">Winner</label>
-                  <select
-                    value={winnerId}
-                    onChange={(e) => setWinnerId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-white focus:ring-2 focus:ring-purple-500/20"
-                  >
-                    <option value="">Select winner...</option>
-                    {eligiblePlayers.map(player => (
-                      <option key={player.id} value={player.id}>
-                        {player.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-sm font-medium text-purple-200">Loser</label>
-                  <select
-                    value={loserId}
-                    onChange={(e) => setLoserId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border border-gray-700 text-white focus:ring-2 focus:ring-purple-500/20"
-                  >
-                    <option value="">Select loser...</option>
-                    {eligiblePlayers.map(player => (
-                      <option
-                        key={player.id}
-                        value={player.id}
-                        disabled={player.id === winnerId}
-                      >
-                        {player.name} {player.id === winnerId ? '(Winner)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            )}
-
-            {/* Effects Preview */}
-            <div className="bg-black/20 rounded-lg p-3 space-y-2">
-              <h4 className="text-sm font-medium text-purple-200">Challenge Effects:</h4>
-              <div className="space-y-1 text-sm">
-                <div className="flex items-center space-x-2">
-                  <Trophy className="w-4 h-4 text-yellow-400" />
-                  <p className="text-green-400">
-                    Winner {winnerId ? `(${eligiblePlayers.find(p => p.id === winnerId)?.name})` : ''}: {effects.winEffect}
-                  </p>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Wine className="w-4 h-4 text-red-400" />
-                  <p className="text-red-400">
-                    Loser {loserId ? `(${eligiblePlayers.find(p => p.id === loserId)?.name})` : ''}: {effects.loseEffect}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="flex justify-end gap-3 p-4 border-t border-gray-700/50">
-            <Button variant="secondary" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleConfirm}
-              disabled={!canConfirm}
-              className="flex items-center space-x-2"
-            >
-              <Trophy className="w-4 h-4" />
-              <span>Use Challenge</span>
-            </Button>
-          </div>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
-  );
+  return <ArenaDialog title={card.name} eyebrow={'Avgör duellen · ' + currentPlayerName} onDismiss={onCancel}>
+    <p className="text-sm text-white/80">{card.description}</p>
+    {tongue ? <>
+      <p>Lyckades {eligiblePlayers[1].name}?</p>
+      <div className="grid grid-cols-2 gap-2">
+        {eligiblePlayers.map((p, index) => <button key={p.id} className="choice"
+          aria-pressed={loserId === p.id} onClick={() => chooseLoser(p.id)}>
+          {index === 0 ? 'Godkänd' : 'Underkänd'}
+        </button>)}
+      </div>
+    </> : group ? <>
+      <p>{card.name === 'Flamingon' ? 'Vem satte ner foten först?' : 'Vem missade kategorin?'}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {eligiblePlayers.map(p => <button key={p.id} className="choice truncate"
+          aria-pressed={loserId === p.id} onClick={() => chooseLoser(p.id)}>{p.name}</button>)}
+      </div>
+    </> : <>
+      <label>Vinnare
+        <select value={winnerId} aria-label="Vinnare" onChange={e => {
+          setWinnerId(e.target.value);
+          if (eligiblePlayers.length === 2) setLoserId(eligiblePlayers.find(p => p.id !== e.target.value)?.id ?? '');
+          else if (loserId === e.target.value) setLoserId('');
+        }}>
+          <option value="">Välj vinnare…</option>
+          {eligiblePlayers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {eligiblePlayers.length > 2 && <label>Förlorare
+        <select value={loserId} aria-label="Förlorare" onChange={e => setLoserId(e.target.value)}>
+          <option value="">Välj förlorare…</option>
+          {eligiblePlayers.filter(p => p.id !== winnerId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>}
+      {canConfirm && <div className="deal-in grid gap-2 text-sm text-white/80">
+        <p>{eligiblePlayers.find(p => p.id === winnerId)?.name} · {effects.winEffect}</p>
+        <p>{eligiblePlayers.find(p => p.id === loserId)?.name} · {effects.loseEffect}</p>
+      </div>}
+    </>}
+    {error && <p role="alert">{error}</p>}
+    <Button onClick={handleConfirm} disabled={!canConfirm}>Bekräfta resultat</Button>
+  </ArenaDialog>;
 }
