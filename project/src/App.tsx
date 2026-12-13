@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Routes, Route } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { Home } from './pages/Home';
 import { initServerTimeOffset } from './lib/firebase';
 
 const Game = lazy(() => import('./pages/Game').then(module => ({ default: module.Game })));
-const PubDerby = lazy(() => import('./pages/PubDerby'));
 
 function App() {
   useEffect(() => {
@@ -20,7 +19,7 @@ function App() {
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/game/:partyId" element={<Game />} />
-              <Route path="/pubderbyt" element={<PubDerby />} />
+              <Route path="/pubderbyt" element={<Navigate replace to="/?spel=gissa" />} />
             </Routes>
           </Suspense>
         </div>

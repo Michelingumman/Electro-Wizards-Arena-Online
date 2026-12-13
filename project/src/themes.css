@@ -19,7 +19,7 @@
   --wash: #462336;
 }
 
-.game-shell, .arena-night[data-mode] {
+.game-shell {
   background: radial-gradient(ellipse at 50% 25%, var(--wash), transparent 68%),
     color-mix(in srgb, var(--surface) 44%, #050807);
   color: var(--paper);
@@ -116,29 +116,17 @@
 .seat strong { font-size: 15px; color: var(--paper); }
 .seat[data-active=true] strong { color: var(--mode); }
 .seat[data-active=true] strong::before { content: '●'; margin-right: 5px; font-size: 10px; vertical-align: 2px; }
-.cup-meter, .time-meter {
+.time-meter {
   display: grid; place-items: center; position: relative;
   height: var(--meter); width: var(--meter); color: var(--mode);
   background: #070d11aa; border-radius: 50%; font-size: 15px; font-weight: 700;
 }
-.seat[data-active=true] .time-meter, .seat[data-active=true] .cup-meter {
+.seat[data-active=true] .time-meter {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--mode) 14%, transparent), 0 6px 26px #0003;
 }
 .time-meter[data-running=true] { color: #ffad9d; }
 .time-meter svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-.cup-meter {
-  width: calc(var(--meter) * .69); overflow: hidden;
-  border: 1px solid #f3d9b178; border-block-width: 3px; border-radius: 9px;
-  color: #fff3dc; text-shadow: 0 1px 5px #000;
-}
-.cup-level { background: linear-gradient(100deg, #ab6334, #754626); position: absolute; bottom: 0; width: 100%; border-top: 3px solid #f7e1ab; }
 
-.derby-rules { counter-reset: step; display: grid; gap: 14px; padding-block: 4px 12px; }
-.derby-rules li { counter-increment: step; display: flex; align-items: baseline; gap: 16px; font-size: 15px; line-height: 1.6; }
-.derby-rules li::before {
-  content: counter(step, decimal-leading-zero);
-  font: italic 440 22px/1 var(--display); color: var(--mode); min-width: 24px;
-}
 .derby-progress { display: flex; gap: 6px; height: 3px; }
 .derby-progress span { height: 100%; background: var(--line); flex: 1; border-radius: 2px; }
 .derby-progress [data-completed=true] { background: var(--mode); transition: background .25s; }
@@ -147,13 +135,9 @@
 .arena-table:has(.seat-grid)::before { display: none; }
 .seat-grid .choice[data-current=true] { border-color: color-mix(in srgb, var(--mode) 70%, transparent); }
 @media (max-width: 360px) {
-  .hand-card { padding-inline: 5px; letter-spacing: -.01em; }
   .turn-status { font-size: 13px; }
   .classic-board { padding-inline: 12px; }
 }
 @media (max-width: 340px) {
-  .hand-card { padding-inline: 4px; font-size: 11.5px; }
-  .hand-card svg { max-width: 14px; }
   .mode-label span { font-size: 11px; }
-  .derby-link small { font-size: 12px; }
 }

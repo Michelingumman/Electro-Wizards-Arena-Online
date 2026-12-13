@@ -10,7 +10,7 @@ interface PlayerStatsProps {
 }
 
 export function PlayerStats({ player, isCurrentPlayer, isCurrentTurn, isTargetable, onSelect }: PlayerStatsProps) {
-  return <button type="button" disabled={!isTargetable} onClick={onSelect}
+  return <button type="button" data-seat-id={player.id} disabled={!isTargetable} onClick={onSelect}
     className="choice min-w-0 text-left" data-current={isCurrentTurn} data-target={isTargetable}>
     <span className="flex items-center justify-between gap-2">
       <strong className="truncate">{isCurrentPlayer && 'Du · '}{player.name}</strong>

@@ -7,6 +7,14 @@ function roomRules(party: Party) {
   const settings = { ...defaults, ...party.settings };
   const minutes = (settings.drunkTimeLimitSeconds ?? 600) / 60;
   const tie = 'Vid lika vinner lägst berusning, sedan mest mana.';
+  if (id === 'derby') return {
+    summary: '5 frågor · Närmast får poäng',
+    tips: [
+      'Svara ja eller nej. Gissa hur många som svarar ja, inklusive dig.',
+      'När alla har svarat visas antalet ja. Alla som är närmast får 1 poäng.',
+      'I lagspel räknas lagets snittgissning, avrundad till närmaste heltal.',
+    ],
+  };
   if (id === 'classic') {
     return {
       summary: `${settings.classicRounds} ${settings.classicRounds === 1 ? 'runda' : 'rundor'} · Flest poäng vinner`,

@@ -146,9 +146,11 @@ test('Classic – one round, score, duplicate name, reconnect and rematch', asyn
   await guest.reload();
   await expect(guest.getByRole('status')).toHaveText('Mira spelar');
   await button(page, /Stugkastet/).click();
+  await button(page, 'Välj mål').click();
   await button(page, /Noel/).click();
   await expect(guest.getByRole('status')).toHaveText('Din tur');
   await button(guest, /Isig stavstöt/).click();
+  await button(guest, 'Välj mål').click();
   await button(guest, /Mira/).click();
   await expect(page.getByText('Mira vann!')).toBeVisible();
   expect((await state()).players.map(p => p.score)).toEqual([4, 2]);
@@ -179,21 +181,32 @@ test('Afterski – ending on time card, custom limit', async ({ page, browser })
 });
 
 test('Can Cup – shielded hit after refresh spends water once and preserves the can', async ({ page, browser }) => {
-  const { guest, start, state } = await room(page, browser, 'Can Cup');
+  const { guest, start, ref, state } = await room(page, browser, 'Can Cup');
   await start('cc-water-break', 'cc-take-a-sip');
   await button(page, /Vattenpaus/).click();
   await button(page, 'Spela kort').click();
   await expect(guest.getByRole('status')).toHaveText('Din tur');
+  // Keep the new hand playable even if the random replacement requires a partly empty can.
+  const afterWater = await state();
+  afterWater.players[0].cards = [CAN_CUP_CARD_POOL.find(c=>c.id === 'cc-take-a-sip')!];
+  await updateDoc(ref, {players:afterWater.players});
   await page.reload();
   await expect(page.getByText(/10 kvar · 2 vatten/)).toBeVisible();
   await button(guest, /Ta en Klunk/).click();
   await button(guest, 'Välj mål').click();
   await button(guest, /Mira/).click();
   await expect(page.getByRole('status')).toHaveText('Bekräfta först');
+  await expect(page.getByText('Välj ett kort')).toHaveCount(0);
+  await expect(button(page,'Senaste draget')).toHaveCount(1);
+  await expect(button(page,'Senaste draget')).toContainText('Noel träffade Mira');
+  await expect(page.locator('.pixel-trail')).toHaveCount(1);
+  await page.screenshot({path:'test-results/hit.png',animations:'disabled'});
   await button(page, /^Bekräfta · −1 vatten$/).click();
   await expect(page.getByRole('status')).toHaveText('Din tur');
+  await expect(page.getByText('Välj ett kort')).toBeVisible();
   await expect(page.getByText(/10 kvar · 1 vatten/)).toBeVisible();
-  await expect(button(guest, /Mira 10 0 tomma · Vatten 1/)).toBeVisible();
+  const mira = button(guest, /Mira 10.10 0 tomma/);
+  await expect(mira).toHaveAccessibleName(/Vatten 1|1 vatten/);
   expect((await state()).players[0].canCup).toMatchObject({ waterSips: 1, sipsLeft: 10 });
   await guest.close();
 });
@@ -258,6 +271,8 @@ test('Can Cup – locked hand passes once, temporary protection expires', async 
   await start('cc-bathroom-break', 'cc-take-a-sip');
   await button(page, /Toapaus/).click();
   await button(page, 'Spela kort').click();
+  await expect(button(guest, /Byt hand och passa/)).toBeVisible();
+  await expect(guest.getByText('Välj ett kort')).toHaveCount(0);
   await button(guest, /Byt hand och passa/).click();
   await expect(page.getByRole('status')).toHaveText('Bekräfta först');
   await button(page, /^Bekräfta · 1 klunk$/).click();
@@ -282,7 +297,8 @@ test('Can Cup – memory duel, reload and settle the losing player', async ({ pa
   await button(page, /Tryck för att avgöra/).click();
   await page.getByLabel('Vinnare').selectOption({ label: 'Mira' });
   await button(page, 'Bekräfta resultat').click();
-  await expect(guest.locator('.seat').first()).toBeVisible();
+  await expect(guest.locator('[data-seat-id]')).toHaveCount(2);
+  await expect(guest.locator('.glass')).toHaveCount(2);
   await guest.screenshot({ path: 'test-results/cup.png', animations: 'disabled' });
   await button(guest, /Bekräfta · 3/).click();
   await expect(button(guest, /Bekräfta/)).toHaveCount(0);
@@ -336,5 +352,35 @@ test('Afterski – three players on a small screen and desktop, rim duel', async
   await expect(guest.getByRole('status')).toHaveText('Din tur');
   await expect(guest.getByText(/12 mana ·/).first()).toBeVisible();
   await third.close();
+  await guest.close();
+});
+
+test('Fan – switch cards with one tap, dismiss outside and with Escape without playing', async ({page,browser}) => {
+  const { guest, state, ref } = await room(page, browser, 'Can Cup');
+  await button(page,'Starta match').click();
+  await expect(page.getByRole('status')).toBeVisible();
+  const players = (await state()).players;
+  await updateDoc(ref, { currentTurn: players[0].id });
+  await expect(page.getByRole('status')).toHaveText('Din tur');
+  const cards = page.getByRole('region',{name:'Din hand'}).getByRole('button');
+  const peek = page.getByRole('dialog');
+  for(const width of [390,320]) {
+    await page.setViewportSize({width,height:width===320 ? 620 : 844});
+    await expect(cards).toHaveCount(4);
+    await page.screenshot({path:'test-results/hand-'+width+'.png',animations:'disabled'});
+    for(const i of [0,1,3,2]) {
+      await cards.nth(i).click({timeout:3500});
+      await expect(peek).toHaveAccessibleName(players[0].cards[i].name);
+      await expect(cards.nth(i)).toHaveAttribute('aria-pressed','true');
+    }
+    await expect(peek).toHaveCSS('opacity','1');
+    await page.screenshot({path:'test-results/peek-'+width+'.png',animations:'disabled'});
+    await page.getByRole('heading',{name:'Can Cup'}).click();
+    await expect(peek).toHaveCount(0);
+    await cards.nth(1).click();
+    await page.keyboard.press('Escape');
+    await expect(peek).toHaveCount(0);
+  }
+  expect((await state()).turnsPlayed).toBe(0);
   await guest.close();
 });

@@ -1,3 +1,5 @@
+import { usePartyActions } from '../../../hooks/usePartyActions';
+import { teamName } from '../../../utils/quiz';
 import { TableMark } from '../../ui/TableMark';
 import { useState } from 'react';
 import { Button } from '../../ui/Button';
@@ -17,6 +19,8 @@ interface Props {
 }
 
 export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Props) {
+  const { updateGameSettings } = usePartyActions();
+  const [issue, setIssue] = useState('');
   const [copy, setCopy] = useState('Kopiera inbjudan');
   const [starting, setStarting] = useState(false);
   const finished = party.status === 'finished';
@@ -44,6 +48,20 @@ export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Prop
         </summary>
         <div className="pb-4"><RuleList party={party}/></div>
       </details>
+      {id === 'derby' && <div>
+        {currentPlayer.isLeader ? <label className="flex items-center justify-between gap-2 text-sm">Spelsätt
+          <select className="arena-field max-w-48" value={party.settings?.teamCount ?? 0}
+            onChange={async event => {
+              setIssue('');
+              try { await updateGameSettings({ ...party.settings!, teamCount: Number(event.target.value) }, party.id); }
+              catch { setIssue('Kunde inte spara. Försök igen.'); }
+            }}>
+            <option value="0">Alla mot alla</option>
+            {[2,3,4,5,6].map(n => <option key={n} value={n}>{n} lag</option>)}
+          </select>
+        </label> : <strong>{party.settings?.teamCount ? party.settings.teamCount + ' lag' : 'Alla mot alla'}</strong>}
+        {issue && <p role="alert">{issue}</p>}
+      </div>}
       {party.settings?.godMode && <strong className="text-amber-300">Testläge är på</strong>}
     </> : id === 'can-cup' ? <CanCupEndScreen party={party} currentPlayer={currentPlayer}/> :
       <div className="room-invite">
@@ -53,15 +71,18 @@ export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Prop
     {(!finished || id !== 'can-cup') && <div className="text-left">
       <h3 className="eyebrow mb-3">{finished ? 'Resultat' : 'I rummet · ' + players.length}</h3>
       <div className={!finished && players.length > 6 ? 'grid grid-cols-2 gap-x-4' : ''}>
-      {players.map(p => <div key={p.id} className="deal-in flex min-w-0 items-center gap-2 border-t border-white/10 py-2.5 text-sm">
+      {players.map((p, index) => <div key={p.id} className="deal-in flex min-w-0 items-center gap-2 border-t border-white/10 py-2.5 text-sm">
         {p.isLeader && <Crown size={16} className="text-[var(--mode)]" aria-label="Värd"/>}
         <span className="flex-1 truncate">{p.name}{p.id === currentPlayer.id && ' (du)'}</span>
+        {id === 'derby' && !!party.settings?.teamCount &&
+          <small className="text-[var(--mode)]">{teamName(index, party.settings.teamCount)}</small>}
         {finished && <b>{id === 'classic' ? (p.score ?? 0) + ' p' : (p.drunkSeconds ?? 0).toFixed(1) + ' s'}</b>}
       </div>)}
       </div>
     </div>}
     <div className="pb-2">
-      {canStart ? <Button disabled={starting} onClick={async () => {
+      {id === 'derby' && players.length < (party.settings?.teamCount ?? 0)
+        ? <p>Minst {party.settings?.teamCount} spelare behövs.</p> : canStart ? <Button disabled={starting} onClick={async () => {
         setStarting(true);
         try { await onStartGame(); } finally { setStarting(false); }
       }}>{finished ? <><RotateCcw size={19}/> Revansch</> : <><Play size={19}/> Starta match</>}</Button> :

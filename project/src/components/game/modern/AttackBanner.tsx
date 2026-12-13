@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { GameMode, Party } from '../../../types/game';
-import { ChevronRight, History } from 'lucide-react';
+import { magnitude } from '../../../utils/magnitude';
+import { MoveEffects } from '../MoveEffects';
+import { ChevronRight } from 'lucide-react';
 import { ArenaDialog } from '../../ui/ArenaDialog';
 
 interface AttackBannerProps {
@@ -47,7 +49,7 @@ export function AttackBanner({ lastAction, players, gameMode = 'afterski', pendi
     } else if (affectedOthers.length === 1) {
         targetText = players.find(p => p.id === affectedOthers[0])?.name ?? '';
     }
-    const actionPrefix = attacker.name + (targetText ? ' → ' + targetText : '');
+    const actionPrefix = attacker.name + (targetText ? magnitude(primaryAction).startsWith('−') ? ' träffade ' + targetText : ' valde ' + targetText : '');
     const damageValue =
         typeof primaryAction.targetDamage === 'number'
             ? primaryAction.targetDamage
@@ -85,10 +87,14 @@ export function AttackBanner({ lastAction, players, gameMode = 'afterski', pendi
     return <>
         <button key={lastAction.timestamp} type="button" className="last-action deal-in"
             aria-label="Senaste draget" onClick={() => setExpanded(true)}>
-            <History size={16} aria-hidden/>
-            <span className="truncate">{actionPrefix} · <strong>{primaryAction.cardName}</strong></span>
+            <span className="min-w-0 flex-1">
+              <strong className="block truncate">{primaryAction.cardName}</strong>
+              <span className="block truncate">{actionPrefix}</span>
+            </span>
+            {magnitude(primaryAction) && <b className="hit-amount">{magnitude(primaryAction)}{isCanCup ? '' : ' mana'}</b>}
             <ChevronRight className="ml-auto" size={16} aria-hidden/>
         </button>
+        <MoveEffects key={'trail-' + (lastAction.timestamp ?? lastAction.cardId)} action={lastAction}/>
         {expanded && <ArenaDialog title={primaryAction.cardName} eyebrow="Senaste draget"
             onDismiss={() => setExpanded(false)}>
             <p className="font-semibold">{actionPrefix}</p>

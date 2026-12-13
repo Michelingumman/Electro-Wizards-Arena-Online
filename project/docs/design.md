@@ -2,19 +2,26 @@
 
 En spelare ska snabbt kunna se vems tur det är, vad som går att göra och vad som just hände. Spelreglerna ska alltid gå att öppna utan att någon behöver lämna sitt rum.
 
-## Gemensam form
+## Mobilvyer från speltestet
 
-- **Typografi**. Newsreader för spelnamn och frågor, Manrope för kontroller och värden. Fontsource levererar lokala variabla WOFF2-filer med svenska tecken.
-- **Färg**. `src/index.css` definierar grundfärger, startsida och kort. I `src/themes.css` väljer `data-mode` accentfärg, yta och ljus i bakgrunden. Använd `--mode`, `--surface` och `--wash` även i nya vyer. Markera val med både form och färg.
-- **Bild**. Under 840 px visar `<picture>` symbolen i [mark.svg](../public/mark.svg). På större skärmar visas [arena.webp](../public/arena.webp). Mobilen behöver bara ladda symbolen.
-- **Rörelse**. Framer Motion markerar val, turbyte, ny hand och förändringar på bordet. CSS hanterar korta övergångar i menyer, listor och poäng. Följ användarens inställning för minskad rörelse. Tid och resultat avgörs av spellogiken oberoende av animationens längd.
+| Handen i Can Cup | Upplyft kort | Gissa gänget |
+| --- | --- | --- |
+| ![Fyra kort i solfjäder](bilder/hand.png) | ![Ett kort öppet, tre direkt valbara](bilder/kort.png) | ![Eget svar och uppskattning på mobilen](bilder/gissa.png) |
+
+## Pixeltema
+
+- Jersey 10 ger rubriker, kortkostnader och knappar arkadkänsla. Manrope används för frågor i menyer, kortbeskrivningar och mätvärden. Båda laddas lokalt.
+- `src/arcade.css` styr spelens färger, kortsolfjädern och glasen. I `Pixel.tsx` motsvarar ett tecken en pixel. `Skyline.tsx` bygger himlen, borgen och skogen av vektorer.
+- Korten i alla tre kortspel använder `ModernCardHand`. Tryck för att läsa, byt med ett tryck på nästa kort. Tryck bredvid, tryck på samma kort eller använd Escape för att fälla ner det. Bara den uttryckliga knappen spelar ett kort.
+- `MoveEffects` mäter de synliga spelarnas positioner. En ljus pil går från den som spelade till målet. Senaste kort, spelare och effekt går att läsa efteråt. Rörelse påverkar aldrig reglerna. Vid minskad rörelse visas samma värden direkt.
+- `CupMeter` visar återstående mängd, kapacitet och vätskenivå. Första fjärdedelen från botten markeras med rött. Vatten och ännu obekräftade kostnader visas separat.
 
 | Spel | Uttryck | Viktigast i spel |
 | --- | --- | --- |
-| Classic Duel | Grön filt, champagne och en graverad stjärna | Runda, poäng och manakostnad |
-| Afterski Arena | Midnattsblått, isblått och fjällkonturer | Klocka och berusningsgräns |
-| Can Cup | Mörkt trä, koppar och ett glasunderlägg | Nivå, vatten och väntande klunkar |
-| Pubderbyt | Vinrött, rosé och en pokal | Läsbar fråga, valda lag och poäng |
+| Classic Duel | Mint och korsade svärd | Runda, poäng och manakostnad |
+| Afterski Arena | Isblått och fjäll | Klocka och berusningsgräns |
+| Can Cup | Bärnsten och skum | Nivå, vatten och väntande klunkar |
+| Gissa gänget | Rosa och två små figurer | Eget svar, gissning och gemensamt resultat |
 
 ## Bygg vidare
 
@@ -27,7 +34,7 @@ En spelare ska snabbt kunna se vems tur det är, vad som går att göra och vad 
 
 Kör `npm run test:local` när utvecklingsmiljön är igång. Granska `test-results/` för startsida, lobby, spelbord, kortdetaljer, utmaning och lagspel. Prova särskilt smala skärmar, långa namn och rum med tio deltagare.
 
-## Bildkälla
+## Arkiverad bildkälla från den tidigare startsidan
 
 Kortmotivet gjordes med det inbyggda bildverktyget ImageGen med den tidigare illustrationen som redigeringsunderlag. Den färdiga bilden är komprimerad till WebP. Följande prompt användes.
 

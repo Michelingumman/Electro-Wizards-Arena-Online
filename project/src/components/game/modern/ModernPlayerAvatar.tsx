@@ -1,4 +1,5 @@
 import { GameMode, PendingCanCupSipResolution, Player } from '../../../types/game';
+import { CupMeter } from './CupMeter';
 import { motion } from 'framer-motion';
 import { Droplets, ShieldCheck, Wine } from 'lucide-react';
 
@@ -51,16 +52,11 @@ export function ModernPlayerAvatar({
     const left = player.canCup?.sipsLeft ?? capacity;
     const water = player.canCup?.waterSips ?? 0;
     const protectedNow = player.effects?.some(e => e.type === 'untargetable' && e.duration > 0);
-    return <button className="seat" data-active={isCurrentTurn} data-compact={compact}
+    return <button className="seat" data-seat-id={player.id} data-target={isTargetable} data-active={isCurrentTurn} data-compact={compact}
         disabled={!isTargetable} onClick={onSelect}>
         <strong className="block w-full truncate">{isYou ? 'Du · ' : ''}{player.name}</strong>
         {cup ? <>
-            <span className="cup-meter">
-                <motion.span className="cup-level" initial={false}
-                    animate={{ height: Math.min(100, 100 * left / capacity) + '%' }}
-                    transition={{ duration: .48, ease: 'easeOut' }}/>
-                <span key={left} className="score-change relative text-lg font-bold">{left}</span>
-            </span>
+            <CupMeter left={left} capacity={capacity}/>
             <span className="flex items-center justify-center gap-1">
                 {player.canCup?.emptyCans ?? 0} tomma · <Droplets size={13} aria-label="Vatten"/>{water}
                 {protectedNow && <ShieldCheck size={14} aria-label="Skyddad"/>}

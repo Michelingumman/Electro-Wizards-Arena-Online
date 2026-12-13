@@ -137,7 +137,7 @@ export function GameModernUI({
                     currentPlayer={me}
                     currentTurn={party.currentTurn}
                     selectedCard={selectedCard}
-                    lastAction={party.lastAction}
+                    showCardPrompt={isCurrentTurn && !pending && !blocked && !stuck && !selectedCard}
                     isCurrentTurn={isCurrentTurn}
                     drunkThreshold={drunkThreshold}
                     drunkTimeLimitSeconds={drunkTimeLimitSeconds}
@@ -174,6 +174,7 @@ export function GameModernUI({
                 onPlayCard={onPlayCard}
                 onCancelSelection={() => setSelectedCard(null)}
                 disabled={!isCurrentTurn || Boolean(pending)}
+                pending={Boolean(pending)}
                 currentMana={currentPlayer.mana}
                 selectedCard={selectedCard}
                 gameMode={gameMode}

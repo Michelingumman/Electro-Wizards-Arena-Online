@@ -2,7 +2,7 @@
 
 [Live arena](https://earena.web.app/) · [Spelguide och förslag på nya kort och spel](project/docs/spelideer.md) · [Gränssnitt och teman](project/docs/design.md)
 
-Classic Duel, Afterski Arena and Can Cup use React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Each room supports 2–10 players. Pubderbyt is a shared-phone game for 2–6 teams. Its score stays in the current tab.
+The arena uses React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Everyone joins from their own phone. Classic Duel, Afterski Arena and Can Cup support 2–10 players. [Gissa gänget](https://earena.web.app/?spel=gissa) supports 2–30 players, playing individually or in 2–6 teams.
 
 ## Local development
 
@@ -16,7 +16,7 @@ npm run dev:local
 
 Open [the local arena](http://127.0.0.1:5173/). Check for **LOKAL TESTARENA**. This mode connects exclusively to the demonstration project `demo-electro-arena` on loopback. Auth runs on port 9099 and Firestore on 8080. The first run may download an emulator. Stop with Ctrl+C. Rooms are temporary.
 
-For two players, create a room in a normal window and open the invitation in a private window. Use separate browser profiles for additional players. Tabs in the same profile share a player identity. To test a group on one screen, open [Pubderbyt](http://127.0.0.1:5173/pubderbyt).
+For two players, create a room in a normal window and open the invitation in a private window. Use separate browser profiles for additional players. Tabs in the same profile share a player identity. To test simultaneous voting, choose [Gissa gänget](http://127.0.0.1:5173/?spel=gissa) and invite participants using the same two-digit lobby flow. The previous /pubderbyt route redirects to that game. The former single-device score sheet is not imported.
 
 Rooms use two digits including leading zeros (00–99). The last player leaving frees the code. A code can also be reused 24 hours after creation, the latest new player joining or match start. Share the full link to identify the specific room even if its code is reused. Both links and codes are for convenience and do not provide access control. Old five-digit links still work for unexpired rooms with matching IDs.
 
@@ -32,7 +32,7 @@ Run commands in `project/`. Playwright uses the standard Windows Chrome installa
 | `npm run lint` | ESLint |
 | `npm run build` | Production build in `dist/` |
 
-The browser tests capture mobile and desktop views in `project/test-results/`. They use independent player sessions, including a ten-player room. For hands-on balance testing, follow [the playtest plan](project/docs/spelideer.md).
+The browser tests capture mobile and desktop views in `project/test-results/`. They use independent player sessions, including a ten-player card room and a three-phone team quiz. For hands-on balance testing, follow [the playtest plan](project/docs/spelideer.md).
 
 ## Connected Firebase environment
 

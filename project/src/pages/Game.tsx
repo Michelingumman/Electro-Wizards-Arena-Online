@@ -11,6 +11,8 @@ import { doc, runTransaction } from 'firebase/firestore';
 import { db, serverNow } from '../lib/firebase';
 import { GAME_CONFIG } from '../config/gameConfig';
 import clsx from 'clsx';
+import { Skyline } from '../components/ui/Skyline';
+import { QuizBoard } from '../components/game/QuizBoard';
 import { GameHeader } from '../components/game/classic/GameHeader';
 import { GameStatus } from '../components/game/classic/GameStatus';
 import { GameClassicUI } from '../components/game/classic/GameClassicUI';
@@ -79,7 +81,7 @@ export function Game() {
   const isCurrentTurn = Boolean(party?.currentTurn === currentPlayer?.id);
   const isLeader = Boolean(currentPlayer?.isLeader);
   const gameMode = party?.gameMode || 'classic';
-  const usesArenaLayout = gameMode !== 'classic';
+  const usesArenaLayout = gameMode !== 'classic' && gameMode !== 'derby';
   const pendingCanCupSipForCurrentPlayer: PendingCanCupSipResolution | null = currentPlayer
     ? party?.pendingCanCupSips?.[currentPlayer.id] ?? null
     : null;
@@ -401,10 +403,13 @@ export function Game() {
       )}
       style={usesArenaLayout && party.status === 'playing' ? { height: 'calc(var(--app-height, 100dvh) - var(--sat, 0px) - var(--sab, 0px))' } : undefined}
     >
+      <Skyline/>
       {notice && <div role="alert" className="fixed inset-x-4 top-14 z-[210] mx-auto max-w-md rounded-xl bg-rose-950 p-3 text-center text-white">{notice}</div>}
 
       <GameHeader {...props} />
-      {party.status !== 'playing' ? <GameStatus {...props} /> : gameMode === 'classic' ? (
+      {gameMode === 'derby' && party.quiz && party.status !== 'waiting'
+        ? <QuizBoard key={party.quiz.id} party={party} me={currentPlayer} onRematch={handleStartGame} />
+        : party.status !== 'playing' ? <GameStatus {...props} /> : gameMode === 'classic' ? (
         <GameClassicUI {...props} />
       ) : (
         <GameModernUI {...props} />

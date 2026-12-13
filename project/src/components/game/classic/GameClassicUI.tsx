@@ -2,7 +2,7 @@ import { TurnStatus } from '../../ui/TurnStatus';
 import { TableMark } from '../../ui/TableMark';
 import { Card, Party, Player } from '../../../types/game';
 import { PlayerStats } from './PlayerStats';
-import { CardList } from './CardList';
+import { ModernCardHand } from '../modern/ModernCardHand';
 import { GameControls } from './GameControls';
 import { ActionLog } from './ActionLog';
 import { ChallengeModal } from './ChallengeModal';
@@ -52,8 +52,9 @@ export function GameClassicUI({
           onSelect={() => onTargetSelect(player.id)} />)}
       </div>
       {party.lastAction ? <ActionLog lastAction={party.lastAction} players={party.players} /> : <TableMark/>}
-      <CardList cards={currentPlayer.cards} onPlayCard={onPlayCard}
-        disabled={!isCurrentTurn} currentMana={currentPlayer.mana} selectedCard={selectedCard} />
+      {!selectedCard && <ModernCardHand cards={currentPlayer.cards} gameMode="classic" cardReason={() => ''}
+        onPlayCard={card => { onPlayCard(card); if (card.requiresTarget) window.scrollTo(0, 0); }}
+        disabled={!isCurrentTurn} currentMana={currentPlayer.mana} selectedCard={null} />}
       {selectedCard && isChallengeCard(selectedCard) && <ChallengeModal
         card={selectedCard} players={party.players} currentPlayerId={currentPlayer.id}
         onConfirm={onChallengeResolve} onCancel={() => setSelectedCard(null)} />}

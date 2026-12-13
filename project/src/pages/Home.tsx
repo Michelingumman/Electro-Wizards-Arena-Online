@@ -1,15 +1,17 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { signInAnonymously } from 'firebase/auth';
 import { motion } from 'framer-motion';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { ArrowRight, ChevronRight, Trophy } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { auth, localArena } from '../lib/firebase';
 import { usePartyActions } from '../hooks/usePartyActions';
 import { GameMode } from '../types/game';
 import { isRoomCode } from '../utils/party';
-import { modes } from '../config/modes';
+import { Skyline } from '../components/ui/Skyline';
+import { Pixel } from '../components/ui/Pixel';
+import { modes, roomLimit } from '../config/modes';
 import { GAME_CONFIG } from '../config/gameConfig';
 
 export function Home() {
@@ -20,7 +22,7 @@ export function Home() {
   const [inviteId, setInviteId] = useState(params.get('r'));
   const [joining, setJoining] = useState(params.has('kod'));
   const [name, setName] = useState(localStorage.getItem('playerName') ?? '');
-  const [mode, setMode] = useState<GameMode>('classic');
+  const [mode, setMode] = useState<GameMode>(params.get('spel') === 'gissa' ? 'derby' : 'classic');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(joining && !code ? 'Ogiltig länk. Skriv två siffror.' : '');
   const { createParty, joinParty } = usePartyActions();
@@ -48,13 +50,11 @@ export function Home() {
   }
 
   return (
-    <main className="arena-night home-screen">
+    <main className="arena-night home-screen" data-mode={mode}>
       <section className="arena-home">
         <header className="arena-hero">
-          <picture>
-            <source media="(min-width: 840px)" srcSet="/arena.webp" />
-            <img src="/mark.svg" width="60" height="44" alt="" />
-          </picture>
+          <Skyline/>
+          <Pixel name="wizard" className="hero-wizard"/>
           <h1 className="arena-title">Electro <em>Arena</em></h1>
         </header>
         <form className="arena-form" onSubmit={submit} noValidate>
@@ -88,12 +88,12 @@ export function Home() {
               }}
               placeholder="Två siffror" autoComplete="off" maxLength={GAME_CONFIG.PARTY_CODE_LENGTH} required />
           </label> : <fieldset>
-            <legend className="mode-label">Kortspel <span>2–{GAME_CONFIG.MAX_PLAYERS} spelare · En mobil var</span></legend>
+            <legend className="mode-label">Välj spel <span>2–{roomLimit(mode)} spelare · En mobil var</span></legend>
             <div className="mode-list">
-              {modes.map(({ id, title, icon: Icon, description }) => (
-                <button type="button" className="mode-choice" key={id}
+              {modes.map(({ id, title, description }) => (
+                <button type="button" className="mode-choice" data-mode={id} key={id}
                   aria-pressed={mode === id} onClick={() => setMode(id)}>
-                  <Icon size={21} strokeWidth={1.5} aria-hidden/>
+                  <Pixel name={id}/>
                   <span><strong>{title}</strong><small>{description}</small></span>
                   <span className="mode-dot" aria-hidden>{mode === id &&
                     <motion.span layoutId="choice-dot" transition={{ duration: 0.18 }}/>}</span>
@@ -106,11 +106,6 @@ export function Home() {
             {busy ? 'Ansluter…' : joining ? 'Gå med i rummet' : 'Skapa spelrum'}
             <ArrowRight size={18} aria-hidden/>
           </Button>
-          {!joining && <Link to="/pubderbyt" className="derby-link">
-            <Trophy size={21} strokeWidth={1.5} aria-hidden/>
-            <span><strong>Pubderbyt</strong><small>6–30 spelare · En gemensam mobil</small></span>
-            <ChevronRight size={18} aria-hidden/>
-          </Link>}
           {localArena && <p className="local-arena">LOKAL TESTARENA</p>}
         </form>
       </section>

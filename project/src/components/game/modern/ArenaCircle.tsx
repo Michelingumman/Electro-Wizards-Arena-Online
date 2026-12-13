@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Card, GameActionSegment, Party, PendingCanCupFollowUp, Player, GameMode, isAfterskiMode } from '../../../types/game';
+import { Card, Party, PendingCanCupFollowUp, Player, GameMode, isAfterskiMode } from '../../../types/game';
 import { ModernPlayerAvatar } from './ModernPlayerAvatar';
-import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { TableMark } from '../../ui/TableMark';
-import { Sword, X } from 'lucide-react';
+import { CupMeter } from './CupMeter';
+import { X } from 'lucide-react';
 import { GAME_CONFIG } from '../../../config/gameConfig';
 import {
     isCanCupBottomRaceChallengeCard,
@@ -18,11 +19,11 @@ interface ArenaCircleProps {
     currentPlayer: Player;
     currentTurn: string;
     selectedCard: Card | null;
-    lastAction?: Party['lastAction'];
     pendingChallenge?: Party['pendingChallenge'];
     pendingCanCupFollowUp?: PendingCanCupFollowUp | null;
     pendingCanCupSips?: Party['pendingCanCupSips'];
     canResolvePendingChallenge?: boolean;
+    showCardPrompt: boolean;
     isCurrentTurn: boolean;
     drunkThreshold: number;
     drunkTimeLimitSeconds?: number;
@@ -105,70 +106,16 @@ function angleToXY(deg: number, radiusX: number, radiusY: number) {
     return { x: Math.sin(rad) * radiusX, y: -Math.cos(rad) * radiusY };
 }
 
-function formatNumber(value: number) {
-    const rounded = Number(value.toFixed(1));
-    return Number.isInteger(rounded) ? rounded.toString() : rounded.toFixed(1);
-}
-
-interface LineGeometry {
-    startX: number;
-    startY: number;
-    endX: number;
-    endY: number;
-    controlX: number;
-    controlY: number;
-    distance: number;
-    path: string;
-    midX: number;
-    midY: number;
-    midAngle: number;
-    endAngle: number;
-}
-
-function quadraticPoint(t: number, p0: number, p1: number, p2: number) {
-    const oneMinusT = 1 - t;
-    return oneMinusT * oneMinusT * p0 + 2 * oneMinusT * t * p1 + t * t * p2;
-}
-
-function quadraticDerivative(t: number, p0: number, p1: number, p2: number) {
-    return 2 * (1 - t) * (p1 - p0) + 2 * t * (p2 - p1);
-}
-
-function approximateQuadraticLength(
-    x0: number,
-    y0: number,
-    cx: number,
-    cy: number,
-    x1: number,
-    y1: number
-) {
-    let length = 0;
-    let prevX = x0;
-    let prevY = y0;
-    const steps = 20;
-
-    for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
-        const x = quadraticPoint(t, x0, cx, x1);
-        const y = quadraticPoint(t, y0, cy, y1);
-        length += Math.hypot(x - prevX, y - prevY);
-        prevX = x;
-        prevY = y;
-    }
-
-    return length;
-}
-
 export function ArenaCircle({
     players,
     currentPlayer,
     currentTurn,
     selectedCard,
-    lastAction,
     pendingChallenge,
     pendingCanCupFollowUp,
     pendingCanCupSips,
     canResolvePendingChallenge = false,
+    showCardPrompt,
     isCurrentTurn,
     drunkThreshold,
     drunkTimeLimitSeconds = GAME_CONFIG.DRUNK_TIME_LIMIT_SECONDS,
@@ -274,278 +221,11 @@ export function ArenaCircle({
     const isUntargetablePlayer = (player?: Player | null) =>
         Boolean(player?.effects?.some((effect) => effect.type === 'untargetable' && effect.duration > 0));
 
-    const posOf = (id: string) => {
-        if (useCanCupPlacement) {
-            if (id === currentPlayer.id) return canCupPosToCoord(canCupUserPos ?? { x: 0, y: 0.82 });
-            const idx = opponents.findIndex((player) => player.id === id);
-            if (idx >= 0 && canCupOpponentPositions[idx]) {
-                return canCupPosToCoord(canCupOpponentPositions[idx]);
-            }
-            return null;
-        }
-        if (id === currentPlayer.id) return youPos;
-        const idx = opponents.findIndex((player) => player.id === id);
-        return idx >= 0 ? spreadFromCenter(angleToXY(getAngle(idx, total - 1), radiusX, radiusY)) : null;
-    };
-
     const reducedMotion = useReducedMotion();
-    const actionId = lastAction?.timestamp ?? lastAction?.cardId;
-    const inChallenge = Boolean(pendingChallenge);
-    const [visibleAction, setVisibleAction] = useState<typeof actionId>();
-    useEffect(() => {
-        if (!actionId || reducedMotion || inChallenge) return;
-        setVisibleAction(actionId);
-        const timeout = setTimeout(() => setVisibleAction(undefined), 1350);
-        return () => clearTimeout(timeout);
-    }, [actionId, reducedMotion, inChallenge]);
-
-    const actionSegments: GameActionSegment[] = lastAction && !pendingChallenge && visibleAction === actionId
-        ? (lastAction.segments?.length ? lastAction.segments : [lastAction])
-        : [];
-    const getSegmentPalette = (segmentIndex: number) => {
-        if (!isCanCup) {
-            return {
-                glowStroke: 'rgba(239,68,68,0.24)',
-                start: '#ef4444',
-                end: '#fb923c',
-                arrow: '#f87171',
-                iconBorder: 'border-red-400/50',
-                iconBg: 'bg-gray-950/80',
-                iconShadow: 'shadow-[0_0_12px_rgba(248,113,113,0.4)]',
-                iconText: 'text-red-300',
-                badgeBorder: 'border-red-300/50',
-                badgeBg: 'bg-red-950/75',
-                badgeText: 'text-red-100',
-                badgeShadow: 'shadow-[0_0_10px_rgba(248,113,113,0.35)]',
-            };
-        }
-
-        if (segmentIndex === 0) {
-            return {
-                glowStroke: 'rgba(251,191,36,0.24)',
-                start: '#fbbf24',
-                end: '#fdba74',
-                arrow: '#f59e0b',
-                iconBorder: 'border-amber-400/50',
-                iconBg: 'bg-gray-950/80',
-                iconShadow: 'shadow-[0_0_12px_rgba(251,191,36,0.4)]',
-                iconText: 'text-amber-200',
-                badgeBorder: 'border-amber-300/50',
-                badgeBg: 'bg-amber-950/75',
-                badgeText: 'text-amber-100',
-                badgeShadow: 'shadow-[0_0_10px_rgba(251,191,36,0.35)]',
-            };
-        }
-
-        return {
-            glowStroke: 'rgba(34,211,238,0.22)',
-            start: '#22d3ee',
-            end: '#34d399',
-            arrow: '#22d3ee',
-            iconBorder: 'border-cyan-400/50',
-            iconBg: 'bg-gray-950/80',
-            iconShadow: 'shadow-[0_0_12px_rgba(34,211,238,0.38)]',
-            iconText: 'text-cyan-100',
-            badgeBorder: 'border-cyan-300/50',
-            badgeBg: 'bg-cyan-950/75',
-            badgeText: 'text-cyan-100',
-            badgeShadow: 'shadow-[0_0_10px_rgba(34,211,238,0.32)]',
-        };
-    };
-    const buildLineGeometry = (segment: GameActionSegment, segmentIndex: number): LineGeometry | null => {
-        if (!segment.targetId || segment.playerId === segment.targetId) {
-            return null;
-        }
-
-        const atkPos = posOf(segment.playerId);
-        const tgtPos = posOf(segment.targetId);
-        if (!atkPos || !tgtPos) {
-            return null;
-        }
-
-        const PLAYER_EDGE_OFFSET = isCanCup ? 50 : 28;
-        const sx = atkPos.x + halfX;
-        const sy = atkPos.y + centerY + OFFSET_Y;
-        const tx = tgtPos.x + halfX;
-        const ty = tgtPos.y + centerY + OFFSET_Y;
-        const dx = tx - sx;
-        const dy = ty - sy;
-        const distance = Math.hypot(dx, dy) || 1;
-        const closeDistanceFactor = Math.max(0, Math.min(1, 1 - distance / 260));
-        const ux = dx / distance;
-        const uy = dy / distance;
-        const edgeOffset = isCanCup
-            ? Math.min(PLAYER_EDGE_OFFSET, distance * 0.30)
-            : (distance > PLAYER_EDGE_OFFSET * 2 + 6 ? PLAYER_EDGE_OFFSET : 0);
-        const baseStartX = sx + ux * edgeOffset;
-        const baseStartY = sy + uy * edgeOffset;
-        const baseEndX = tx - ux * edgeOffset;
-        const baseEndY = ty - uy * edgeOffset;
-        const lineDx = baseEndX - baseStartX;
-        const lineDy = baseEndY - baseStartY;
-        const lineDistance = Math.max(1, Math.hypot(lineDx, lineDy));
-        const nearAdjacent = closeDistanceFactor > 0.55;
-        const normalX = -lineDy / lineDistance;
-        const normalY = lineDx / lineDistance;
-        const reverseSegmentIndex = actionSegments.findIndex((candidate, candidateIndex) =>
-            candidateIndex !== segmentIndex &&
-            candidate.playerId === segment.targetId &&
-            candidate.targetId === segment.playerId
-        );
-        const distributedLaneOffset = actionSegments.length > 1
-            ? (segmentIndex - (actionSegments.length - 1) / 2) * (isTightCanCupLayout ? 12 : 10)
-            : 0;
-        const laneOffset = isCanCup
-            ? reverseSegmentIndex >= 0
-                ? (segmentIndex < reverseSegmentIndex ? 1 : -1) * (isTightCanCupLayout ? 18 : 15)
-                : distributedLaneOffset
-            : 0;
-        const startX = baseStartX + normalX * laneOffset;
-        const startY = baseStartY + normalY * laneOffset;
-        const endX = baseEndX + normalX * laneOffset;
-        const endY = baseEndY + normalY * laneOffset;
-        const baseMidX = (startX + endX) / 2;
-        const baseMidY = (startY + endY) / 2;
-
-        const curvature = isCanCup
-            ? Math.max(
-                isTightCanCupLayout ? 48 : 30,
-                Math.min(
-                    isTightCanCupLayout ? 140 : 116,
-                    lineDistance * ((isTightCanCupLayout ? 0.66 : 0.38) + closeDistanceFactor * (isTightCanCupLayout ? 0.24 : 0.24))
-                )
-            ) + Math.abs(laneOffset) * 1.25
-            : 0;
-        const arenaCenterX = halfX;
-        const arenaCenterY = centerY + OFFSET_Y;
-
-        const candidateAX = baseMidX + normalX * curvature;
-        const candidateAY = baseMidY + normalY * curvature;
-        const candidateBX = baseMidX - normalX * curvature;
-        const candidateBY = baseMidY - normalY * curvature;
-        const candidateADistance = Math.hypot(candidateAX - arenaCenterX, candidateAY - arenaCenterY);
-        const candidateBDistance = Math.hypot(candidateBX - arenaCenterX, candidateBY - arenaCenterY);
-        const preferredCurveSign = curvature > 0 && candidateBDistance < candidateADistance ? -1 : 1;
-        const curveSign = reverseSegmentIndex >= 0
-            ? (segmentIndex < reverseSegmentIndex ? preferredCurveSign : -preferredCurveSign)
-            : preferredCurveSign;
-        const chosenControlX = curveSign < 0 ? candidateBX : candidateAX;
-        const chosenControlY = curveSign < 0 ? candidateBY : candidateAY;
-        const centerPull = isCanCup
-            ? Math.min(
-                nearAdjacent ? 0.9 : 0.82,
-                (isTightCanCupLayout ? 0.54 : 0.36) + closeDistanceFactor * (isTightCanCupLayout ? 0.34 : 0.34)
-            )
-            : 0;
-        const controlX = chosenControlX * (1 - centerPull) + arenaCenterX * centerPull;
-        const controlY = chosenControlY * (1 - centerPull) + arenaCenterY * centerPull;
-
-        const badgeT = 0.5;
-        const baseBadgeX = quadraticPoint(badgeT, startX, controlX, endX);
-        const baseBadgeY = quadraticPoint(badgeT, startY, controlY, endY);
-        const badgeControlPull = isCanCup
-            ? Math.min(
-                nearAdjacent ? 0.88 : 0.76,
-                (isTightCanCupLayout ? 0.46 : 0.30) + closeDistanceFactor * (isTightCanCupLayout ? 0.34 : 0.28)
-            )
-            : 0;
-        const badgeX = baseBadgeX * (1 - badgeControlPull) + controlX * badgeControlPull + normalX * laneOffset * 0.2;
-        const badgeY = baseBadgeY * (1 - badgeControlPull) + controlY * badgeControlPull + normalY * laneOffset * 0.2;
-        const badgeTangentX = quadraticDerivative(badgeT, startX, controlX, endX);
-        const badgeTangentY = quadraticDerivative(badgeT, startY, controlY, endY);
-        const endTangentX = quadraticDerivative(0.96, startX, controlX, endX);
-        const endTangentY = quadraticDerivative(0.96, startY, controlY, endY);
-
-        return {
-            startX,
-            startY,
-            endX,
-            endY,
-            controlX,
-            controlY,
-            distance: approximateQuadraticLength(startX, startY, controlX, controlY, endX, endY),
-            path: `M ${startX} ${startY} Q ${controlX} ${controlY} ${endX} ${endY}`,
-            midX: badgeX,
-            midY: badgeY,
-            midAngle: (Math.atan2(badgeTangentY, badgeTangentX) * 180) / Math.PI,
-            endAngle: (Math.atan2(endTangentY, endTangentX) * 180) / Math.PI,
-        };
-    };
-    const actionLineItems = actionSegments
-        .map((segment, segmentIndex) => {
-            const geometry = buildLineGeometry(segment, segmentIndex);
-            if (!geometry) {
-                return null;
-            }
-
-            const value = typeof segment.targetDamage === 'number' && segment.targetDamage > 0
-                ? segment.targetDamage
-                : typeof segment.targetManaDelta === 'number' && segment.targetManaDelta < 0
-                    ? Math.abs(segment.targetManaDelta)
-                    : null;
-
-            return {
-                segment,
-                segmentIndex,
-                geometry,
-                value,
-                palette: getSegmentPalette(segmentIndex),
-                gradientId: `attack-line-${segment.cardId}-${segmentIndex}`.replace(/[^a-zA-Z0-9_-]/g, ''),
-                targetPos: segment.targetId ? posOf(segment.targetId) : null,
-            };
-        })
-        .filter(Boolean) as Array<{
-            segment: GameActionSegment;
-            segmentIndex: number;
-            geometry: LineGeometry;
-            value: number | null;
-            palette: ReturnType<typeof getSegmentPalette>;
-            gradientId: string;
-            targetPos: ReturnType<typeof posOf>;
-        }>;
-    const primaryActionLine = actionLineItems[0] ?? null;
-
-    const [showProjectile, setShowProjectile] = useState(false);
     const [reactionNow, setReactionNow] = useState(serverNow());
     const [submittingReactionReady, setSubmittingReactionReady] = useState(false);
     const [submittingReactionPress, setSubmittingReactionPress] = useState(false);
     const [submittingReactionDismiss, setSubmittingReactionDismiss] = useState(false);
-    const projX = useMotionValue(0);
-    const projY = useMotionValue(0);
-    const projectileTone = isCanCup
-        ? 'bg-black/70 border border-amber-400/50 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
-        : 'bg-black/70 border border-red-500/40 shadow-[0_0_12px_rgba(239,68,68,0.5)]';
-
-    const { startX, startY, endX, endY } = primaryActionLine?.geometry ?? {};
-    useEffect(() => {
-        if (startX == null || startY == null || endX == null || endY == null || !actionId) return;
-        if (isCanCup || reducedMotion) {
-            setShowProjectile(false);
-            return;
-        }
-
-        projX.set(startX);
-        projY.set(startY);
-        setShowProjectile(true);
-
-        const ctrlX = animate(projX, endX, { duration: 0.45, ease: 'easeInOut' });
-        const ctrlY = animate(projY, endY, { duration: 0.45, ease: 'easeInOut' });
-
-        const timer = setTimeout(() => setShowProjectile(false), 500);
-        return () => {
-            ctrlX.stop();
-            ctrlY.stop();
-            clearTimeout(timer);
-        };
-    }, [
-        isCanCup, reducedMotion,
-        actionId, startX, startY, endX, endY,
-        projX,
-        projY,
-    ]);
-
-    const floatingDamage = isCanCup ? null : (primaryActionLine?.value ?? null);
-
     const challengeOwnerName = pendingChallenge
         ? players.find((player) => player.id === pendingChallenge.playerId)?.name ?? 'spelare'
         : '';
@@ -718,7 +398,7 @@ export function ArenaCircle({
         }
     };
 
-    const compact = total >= 5 || arenaBounds.height < (total === 2 ? 330 : 430) || Boolean(selectedCard || pendingCanCupFollowUp);
+    const compact = total >= 5 || arenaBounds.height < (total === 2 ? 320 : 440) || Boolean(pendingCanCupFollowUp);
     if (compact && !pendingChallenge) {
         const choosing = isPendingCanCupFollowUpChooser || Boolean(selectedCard?.requiresTarget);
         return (
@@ -732,11 +412,12 @@ export function ArenaCircle({
                         const due = pendingCanCupSips?.[player.id];
                         const time = Math.floor(player.drunkSeconds ?? 0);
                         return (
-                            <button key={player.id} disabled={!pick} onClick={() => onTargetSelect?.(player.id)}
+                            <button key={player.id} data-seat-id={player.id} disabled={!pick} onClick={() => onTargetSelect?.(player.id)}
                                 className="choice min-w-0 text-left !text-xs" data-target={pick} data-current={player.id === currentTurn}>
                                 <strong className="mb-1 block truncate text-sm">{self && 'Du · '}{player.name}</strong>
                                 {isCanCup && stats ? <>
-                                    <span className="text-[var(--mode)]">{stats.sipsLeft} kvar · {stats.emptyCans} tomma</span>
+                                    <CupMeter small left={stats.sipsLeft} capacity={settings?.canCupSipsPerCan ?? GAME_CONFIG.CAN_CUP_SIPS_PER_CAN}/>
+                                    <span className="text-[var(--mode)]">{stats.emptyCans} tomma</span>
                                     <span className="block text-white/75">{stats.waterSips} vatten {protectedPlayer && '· Skyddad'} {due && '· −' + due.totalSips}</span>
                                 </> : <>
                                     <span className="text-[var(--mode)]">{player.mana} mana · {Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')}</span>
@@ -758,171 +439,6 @@ export function ArenaCircle({
                 : 'relative w-full h-full flex items-center justify-center overflow-hidden'}
         >
             <div className="relative" style={{ width: BOX_WIDTH, height: BOX_HEIGHT, transform: `translateY(${arenaYOffset}px)` }}>
-                <AnimatePresence>
-                    {actionLineItems.map(({ segment, segmentIndex, geometry, palette, gradientId }) => (
-                        <motion.svg
-                            key={`line-${segment.cardId}-${segmentIndex}-${segment.timestamp ?? segmentIndex}`}
-                            className="absolute inset-0 z-[25] pointer-events-none overflow-visible"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0, transition: { duration: 0.8 } }}
-                            transition={{ duration: 0.25, ease: 'easeOut' }}
-                        >
-                            <defs>
-                                <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={geometry.startX} y1={geometry.startY} x2={geometry.endX} y2={geometry.endY}>
-                                    <stop offset="0%" stopColor={palette.start} stopOpacity="0.95" />
-                                    <stop offset="100%" stopColor={palette.end} stopOpacity="0.92" />
-                                </linearGradient>
-                            </defs>
-                            <motion.path
-                                d={geometry.path}
-                                fill="none"
-                                stroke={palette.glowStroke}
-                                strokeWidth={9}
-                                strokeLinecap="round"
-                                style={{ filter: 'blur(6px)' }}
-                                initial={{ pathLength: 0 }}
-                                animate={{ pathLength: 1 }}
-                                exit={{ pathLength: 0 }}
-                                transition={{ duration: 0.35, ease: 'easeOut' }}
-                            />
-                            <motion.path
-                                d={geometry.path}
-                                fill="none"
-                                stroke={`url(#${gradientId})`}
-                                strokeWidth={3}
-                                strokeLinecap="round"
-                                initial={{ pathLength: 0 }}
-                                animate={{ pathLength: 1 }}
-                                exit={{ pathLength: 0 }}
-                                transition={{ duration: 0.35, ease: 'easeOut' }}
-                            />
-                        </motion.svg>
-                    ))}
-                </AnimatePresence>
-
-                <AnimatePresence>
-                    {actionLineItems.map(({ segment, segmentIndex, geometry, palette }) => (
-                        <motion.div
-                            key={`arrow-${segment.cardId}-${segmentIndex}-${segment.timestamp ?? segmentIndex}`}
-                            className="absolute z-[27] pointer-events-none"
-                            style={{
-                                left: geometry.endX,
-                                top: geometry.endY,
-                                translateX: '-50%',
-                                translateY: '-50%',
-                                rotate: `${geometry.endAngle}deg`,
-                            }}
-                            initial={{ opacity: 0, scale: 0.8 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.7 }}
-                        >
-                            <div
-                                style={{
-                                    width: 0,
-                                    height: 0,
-                                    borderTop: '8px solid transparent',
-                                    borderBottom: '8px solid transparent',
-                                    borderLeft: `14px solid ${palette.arrow}`,
-                                    filter: `drop-shadow(0 0 8px ${palette.arrow}aa)`,
-                                }}
-                            />
-                        </motion.div>
-                    ))}
-                </AnimatePresence>
-
-                <AnimatePresence>
-                    {actionLineItems.map(({ segment, segmentIndex, geometry, palette, value }) => (
-                        <motion.div
-                            key={`sword-${segment.cardId}-${segmentIndex}-${segment.timestamp ?? segmentIndex}`}
-                            className="absolute z-30 pointer-events-none"
-                            style={{
-                                left: geometry.midX,
-                                top: geometry.midY,
-                                translateX: '-50%',
-                                translateY: '-50%',
-                                rotate: `${geometry.midAngle}deg`,
-                            }}
-                            initial={{ opacity: 0, scale: 0.7 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0 }}
-                        >
-                            <div className="flex items-center gap-1.5">
-                                <div className={`rounded-full p-1.5 border ${palette.iconBorder} ${palette.iconBg} ${palette.iconShadow}`}>
-                                    <Sword className={`w-3.5 h-3.5 ${palette.iconText}`} />
-                                </div>
-                                {isCanCup && value !== null && value > 0 && (
-                                    <span
-                                        className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${palette.badgeBorder} ${palette.badgeBg} ${palette.badgeText} ${palette.badgeShadow}`}
-                                        style={{ transform: `rotate(${-geometry.midAngle}deg)` }}
-                                    >
-                                        {formatNumber(value)}
-                                    </span>
-                                )}
-                            </div>
-                        </motion.div>
-                    ))}
-                </AnimatePresence>
-
-                <AnimatePresence>
-                    {showProjectile && primaryActionLine && (
-                        <motion.div
-                            className="absolute z-40 pointer-events-none"
-                            style={{ x: projX, y: projY, translateX: '-50%', translateY: '-50%' }}
-                            initial={{ scale: .94, opacity: .6 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 2, opacity: 0 }}
-                            transition={{ duration: 0.15 }}
-                        >
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${projectileTone}`}>
-                                <Sword className={`w-4 h-4 ${isCanCup ? 'text-amber-100' : 'text-red-300'}`} />
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
-                <AnimatePresence>
-                    {!isCanCup && !showProjectile && primaryActionLine && (
-                        <motion.div
-                            key={`burst-${primaryActionLine.segment.cardId}`}
-                            className="absolute z-30 pointer-events-none"
-                            style={{
-                                left: primaryActionLine.geometry.endX,
-                                top: primaryActionLine.geometry.endY,
-                                translateX: '-50%',
-                                translateY: '-50%',
-                            }}
-                            initial={{ scale: 0.3, opacity: 1 }}
-                            animate={{ scale: 2.5, opacity: 0 }}
-                            transition={{ duration: 0.6, ease: 'easeOut' }}
-                        >
-                            <div className={`w-10 h-10 rounded-full ${isCanCup ? 'bg-amber-400/30 border border-amber-300/25' : 'bg-red-500/30 border border-red-400/20'}`} />
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
-                <AnimatePresence>
-                    {primaryActionLine?.targetPos && floatingDamage !== null && (
-                        <motion.div
-                            key={`dmg-${primaryActionLine.segment.cardId}`}
-                            className="absolute z-50 pointer-events-none whitespace-nowrap"
-                            style={{
-                                left: primaryActionLine.targetPos.x + halfX + 24,
-                                top: primaryActionLine.targetPos.y + centerY + OFFSET_Y - 28,
-                            }}
-                            initial={{ opacity: 0, y: 0, scale: 0.6 }}
-                            animate={{ opacity: 1, y: -10, scale: 1 }}
-                            exit={{ opacity: 0, y: -20, scale: 0.85 }}
-                            transition={{ type: 'spring', stiffness: 300, damping: 18 }}
-                        >
-                            <span className="text-sm font-bold text-red-400 drop-shadow-[0_0_8px_rgba(239,68,68,0.7)]">
-                                -{formatNumber(floatingDamage)}
-                            </span>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
-
                 <AnimatePresence>
                     {pendingChallenge && (
                         <div className="absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
@@ -1126,7 +642,7 @@ export function ArenaCircle({
                 </motion.div>}
             </div>
 
-            {!actionLineItems.length && !pendingChallenge && !pendingCanCupFollowUp && (
+            {!pendingChallenge && !pendingCanCupFollowUp && (
                 <motion.div
                     className="absolute inset-0 flex items-center justify-center pointer-events-none"
                     initial={{ opacity: 0 }}
@@ -1134,8 +650,8 @@ export function ArenaCircle({
                     transition={{ delay: reducedMotion ? 0 : .3 }}
                 >
                     <span className="table-prompt" style={{ marginTop: OFFSET_Y }}>
-                        {total < 4 && <TableMark mode={gameMode}/>}
-                        {isCurrentTurn && total < 4 && 'Välj ett kort'}
+                        {total < 4 && arenaBounds.height >= 350 && !selectedCard && <TableMark mode={gameMode}/>}
+                        {showCardPrompt && total < 4 && 'Välj ett kort'}
                     </span>
                 </motion.div>
             )}

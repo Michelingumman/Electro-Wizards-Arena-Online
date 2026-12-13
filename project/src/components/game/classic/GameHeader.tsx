@@ -3,6 +3,7 @@ import { ArenaDialog } from '../../ui/ArenaDialog';
 import { Button } from '../../ui/Button';
 import { RuleList, RuleSummary } from './RoomRules';
 import { LogOut, BookOpen } from 'lucide-react';
+import { Pixel } from '../../ui/Pixel';
 import { getMode } from '../../../config/modes';
 import { GameSettings as SettingsData, Party } from '../../../types/game';
 import { GameSettings } from './GameSettings';
@@ -17,10 +18,10 @@ interface GameHeaderProps {
 export function GameHeader({ party, isLeader, onLeaveParty, onUpdateSettings }: GameHeaderProps) {
   const [reading, setReading] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const { title, icon: Icon } = getMode(party.gameMode);
+  const { title, id } = getMode(party.gameMode);
   return (
     <header className="game-nav flex shrink-0 items-center gap-2 pl-4 pr-2 py-1.5">
-      <Icon size={21} strokeWidth={1.6} color="var(--mode)"/>
+      <Pixel name={id}/>
       <h1 className="flex-1 truncate font-bold">{title}</h1>
       {party.status === 'playing' && <>
         <button className="inline-flex min-h-11 items-center gap-1.5 text-sm text-[var(--mode)]"
@@ -30,7 +31,7 @@ export function GameHeader({ party, isLeader, onLeaveParty, onUpdateSettings }: 
           <RuleList party={party}/>
         </ArenaDialog>}
       </>}
-      <GameSettings isLeader={isLeader} onSave={onUpdateSettings} />
+      {party.gameMode !== 'derby' && <GameSettings isLeader={isLeader} onSave={onUpdateSettings} />}
       <button className="arena-icon" aria-label="Lämna rummet"
         onClick={() => party.status === 'playing' ? setLeaving(true) : onLeaveParty()}><LogOut size={18}/></button>
       {leaving && <ArenaDialog title="Lämna matchen?" onDismiss={() => setLeaving(false)}>

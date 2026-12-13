@@ -8,9 +8,9 @@ test('Small phone – switch rooms in place, keep nickname and respect reduced m
   const join = page.getByRole('button', { name: 'Gå med', exact: true });
   const nickname = page.getByLabel('Ditt smeknamn');
   await expect(home).toHaveCSS('animation-name', 'none');
-  await expect(page.getByRole('link', { name: /Pubderbyt/ })).toBeInViewport({ ratio: 1 });
-  await expect(home.locator('img')).toHaveJSProperty(
-    'currentSrc', new URL('/mark.svg', page.url()).href);
+  await expect(page.getByRole('button', { name: /Gissa gänget/ })).toBeInViewport({ ratio: 1 });
+  await expect(home.locator('.hero-wizard')).toHaveCSS('animation-name','none');
+  await page.screenshot({path:'test-results/home-small.png',fullPage:true});
   await page.evaluate(() => document.fonts.ready);
   await nickname.fill('Alva');
   const before = await join.boundingBox();
@@ -23,7 +23,11 @@ test('Small phone – switch rooms in place, keep nickname and respect reduced m
   await join.click();
   await expect(page.getByLabel('Rumskod')).toHaveValue('07');
   await page.setViewportSize({ width: 1200, height: 800 });
-  await expect(home.locator('img')).toHaveJSProperty('currentSrc', new URL('/arena.webp', page.url()).href);
+  await page.getByRole('button', {name:'Skapa rum', exact:true}).click();
+  await expect(home.locator('.skyline')).toBeVisible();
+  await page.screenshot({path:'test-results/home-wide.png'});
+  await page.setViewportSize({ width:390, height:844 });
+  await page.screenshot({path:'test-results/home.png'});
 });
 
 test('Reject incomplete codes and preserve old five-digit invites without truncation', async ({ page }) => {

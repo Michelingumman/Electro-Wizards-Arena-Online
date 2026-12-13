@@ -1,6 +1,7 @@
+import type { Quiz } from '../utils/quiz';
 import { CardBase } from './cards';
 
-export type GameMode = 'classic' | 'modern' | 'afterski' | 'can-cup';
+export type GameMode = 'classic' | 'modern' | 'afterski' | 'can-cup' | 'derby';
 
 // 'modern' is kept for backward compatibility with existing parties.
 export const isAfterskiMode = (gameMode?: GameMode | null): boolean =>
@@ -145,6 +146,7 @@ export interface Party {
   drunkTimerLastSyncedAt?: number;
   expiresAt?: number;
   inviteId?: string;
+  quiz?: Quiz | null;
 }
 
 export interface GameAction extends GameActionSegment {
@@ -161,5 +163,6 @@ export interface GameSettings {
   canCupSipsPerCan?: number;
   canCupCansToWin?: number;
   classicRounds?: number;
+  teamCount?: number;
   godMode?: boolean;
 }

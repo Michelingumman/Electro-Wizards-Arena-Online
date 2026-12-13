@@ -4,6 +4,8 @@ import { auth, db, serverNow } from '../lib/firebase';
 import { Party, Player, GameMode, GameSettings } from '../types/game';
 import { generateInitialCards } from '../utils/cardGeneration';
 import { classicAfterDeparture } from '../utils/matchRules';
+import { roomLimit } from '../config/modes';
+import { questionId, quizMove, quizRounds, startQuiz, type QuizMove } from '../utils/quiz';
 import { isRoomCode, partyCodes } from '../utils/party';
 import { GAME_CONFIG } from '../config/gameConfig';
 
@@ -25,7 +27,7 @@ function createPlayer({ id, name }: Identity, mode: GameMode, isLeader: boolean,
   return {
     id, name, isLeader,
     mana: settings.initialMana, score: 0, manaIntake: 0, drunkSeconds: 0, isDrunk: false,
-    cards: generateInitialCards(mode),
+    cards: mode === 'derby' ? [] : generateInitialCards(mode),
     ...(mode === 'can-cup' && {
       canCup: { sipsLeft: settings.canCupSipsPerCan ?? GAME_CONFIG.CAN_CUP_SIPS_PER_CAN, waterSips: 0, emptyCans: 0 },
     }),
@@ -85,14 +87,14 @@ export function usePartyActions() {
       const room = { partyId: ref.id, inviteId: party.inviteId };
       if (party.players.some(p => p.id === player.id)) return room;
       if (party.status !== 'waiting') throw new Error('Matchen har redan startat.');
-      if (party.players.length >= GAME_CONFIG.MAX_PLAYERS) throw new Error('Rummet är fullt.');
+      if (party.players.length >= roomLimit(party.gameMode)) throw new Error('Rummet är fullt.');
       if (party.players.some(p => p.name.trim().toLowerCase() === player.name.toLowerCase())) {
         throw new Error('Namnet är upptaget. Välj ett annat smeknamn.');
       }
       const joined = createPlayer(player, party.gameMode ?? 'classic', false, party.settings);
       tx.update(ref, { players: [...party.players, joined], expiresAt: renew() });
       return room;
-    });
+    }, { maxAttempts: 12 });
   }, []);
 
   const startGame = useCallback(async (partyId: string, rematch = false) => {
@@ -104,12 +106,32 @@ export function usePartyActions() {
       if (party.players.length < GAME_CONFIG.MIN_PLAYERS_TO_START) throw new Error('Minst två spelare behövs.');
       const players = party.players.map(p =>
         createPlayer(p, party.gameMode ?? 'classic', p.id === party.leaderId, party.settings));
+      if (party.gameMode === 'derby') {
+        const count = party.settings?.teamCount ?? 0;
+        if (!rematch && players.length < count) throw new Error('Vänta på fler spelare.');
+        tx.update(ref, { players, status: 'playing', expiresAt: renew(),
+          quiz: startQuiz(players, Math.min(players.length, count)) });
+        return;
+      }
       const first = players[Math.floor(Math.random() * players.length)];
       tx.update(ref, {
         ...clearActions, players, currentTurn: first.id, status: 'playing', turnsPlayed: 0, expiresAt: renew(),
         winner: null, lastAction: deleteField(), drunkTimerLastSyncedAt: serverNow(),
       });
     });
+  }, []);
+
+  const playQuiz = useCallback(async (partyId: string, expected: string, move: QuizMove) => {
+    const ref = doc(db, 'parties', partyId);
+    await runTransaction(db, async tx => {
+      const room = (await tx.get(ref)).data() as Party | undefined;
+      const uid = auth.currentUser?.uid;
+      if (!uid || !room?.quiz || room.status !== 'playing' || questionId(room.quiz) !== expected) {
+        throw new Error('Frågan har redan ändrats.');
+      }
+      const quiz = quizMove(room.quiz, move, uid, room.leaderId === uid, room.players);
+      tx.update(ref, { quiz, status: quiz.result && quiz.round === quizRounds ? 'finished' : 'playing' });
+    }, { maxAttempts: 12 });
   }, []);
 
   const leaveParty = useCallback(async (partyId: string, playerId: string) => {
@@ -144,7 +166,7 @@ export function usePartyActions() {
           ? classicAfterDeparture(party, players, index) : {}),
         ...(interrupted || waiting ? clearActions : {}),
         pendingCanCupSips: waiting ? null : pendingSips,
-        ...(waiting ? { status: 'waiting', winner: null, lastAction: deleteField() } : {}),
+        ...(waiting ? { status: 'waiting', quiz: null, winner: null, lastAction: deleteField() } : {}),
       });
     });
   }, []);
@@ -159,5 +181,5 @@ export function usePartyActions() {
     });
   }, []);
 
-  return { createParty, joinParty, startGame, leaveParty, updateGameSettings };
+  return { createParty, joinParty, playQuiz, startGame, leaveParty, updateGameSettings };
 }
