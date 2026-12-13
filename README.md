@@ -18,6 +18,8 @@ Open [the local arena](http://127.0.0.1:5173/). Check for **LOKAL TESTARENA**. T
 
 For two players, create a room in a normal window and open the invitation in a private window. Use separate browser profiles for additional players. Tabs in the same profile share a player identity. To test a group on one screen, open [Pubderbyt](http://127.0.0.1:5173/pubderbyt).
 
+Rooms use two digits including leading zeros (00–99). The last player leaving frees the code. A code can also be reused 24 hours after creation, the latest new player joining or match start. Share the full link to identify the specific room even if its code is reused. Both links and codes are for convenience and do not provide access control. Old five-digit links still work for unexpired rooms with matching IDs.
+
 ## Checks
 
 Run commands in `project/`. Playwright uses the standard Windows Chrome installation if available. Otherwise run `npx playwright install chromium` once.

@@ -1,51 +1,44 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { signInAnonymously } from 'firebase/auth';
-import { collection, getDocs, query, where } from 'firebase/firestore';
 import { motion } from 'framer-motion';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { ArrowRight, ChevronRight, Trophy } from 'lucide-react';
-import { auth, db, localArena } from '../lib/firebase';
+import { auth, localArena } from '../lib/firebase';
 import { usePartyActions } from '../hooks/usePartyActions';
-import { GameMode, Party } from '../types/game';
+import { GameMode } from '../types/game';
+import { isRoomCode } from '../utils/party';
 import { modes } from '../config/modes';
 import { GAME_CONFIG } from '../config/gameConfig';
 
 export function Home() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [code, setCode] = useState((params.get('kod') ?? '').replace(/\D/g, '').slice(0, GAME_CONFIG.PARTY_CODE_LENGTH));
-  const [joining, setJoining] = useState(Boolean(code));
+  const inviteCode = params.get('kod') ?? '';
+  const [code, setCode] = useState(isRoomCode(inviteCode) ? inviteCode : '');
+  const [inviteId, setInviteId] = useState(params.get('r'));
+  const [joining, setJoining] = useState(params.has('kod'));
   const [name, setName] = useState(localStorage.getItem('playerName') ?? '');
   const [mode, setMode] = useState<GameMode>('classic');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(joining && !code ? 'Ogiltig länk. Skriv två siffror.' : '');
   const { createParty, joinParty } = usePartyActions();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     if (!name.trim()) return setError('Skriv ditt smeknamn.');
-    if (joining && code.length < 2) return setError('Skriv rumskoden från värden.');
+    if (joining && !isRoomCode(code)) return setError('Skriv två siffror.');
     setBusy(true);
     setError('');
     try {
       await auth.authStateReady();
       const user = auth.currentUser ?? (await signInAnonymously(auth)).user;
       const player = { id: user.uid, name: name.trim() };
-      let partyId: string;
-      if (joining) {
-        const matches = await getDocs(query(collection(db, 'parties'), where('code', '==', code.trim())));
-        const room = matches.docs.find(d => (d.data() as Party).players.some(p => p.id === user.uid))
-          ?? matches.docs.find(d => d.data().status === 'waiting') ?? matches.docs[0];
-        if (!room) throw new Error('Hittade inget rum med den koden.');
-        partyId = await joinParty(room.id, player);
-      } else {
-        partyId = await createParty(player, mode);
-      }
+      const room = joining ? await joinParty(code, player, inviteId) : await createParty(player, mode);
       localStorage.setItem('playerName', player.name);
-      navigate('/game/' + partyId);
+      navigate('/game/' + room.partyId + (room.inviteId ? '?r=' + encodeURIComponent(room.inviteId) : ''));
     } catch (reason) {
       setError(reason instanceof Error && !('code' in reason) ? reason.message :
         'Kunde inte ansluta. Kontrollera uppkopplingen och försök igen.');
@@ -78,9 +71,22 @@ export function Home() {
               placeholder="T.ex. Alex" maxLength={18} required />
           </label>
           {joining ? <label className="arena-label">Rumskod
-            <Input inputMode="numeric" value={code}
-              onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }}
-              placeholder="Koden från värden" autoComplete="off" maxLength={GAME_CONFIG.PARTY_CODE_LENGTH} required />
+            <Input inputMode="numeric" value={code} onFocus={e => e.currentTarget.select()}
+              onChange={e => {
+                const digits = e.target.value.replace(/\D/g, '');
+                setCode(digits.length > GAME_CONFIG.PARTY_CODE_LENGTH ? '' : digits);
+                setInviteId(null);
+                setError('');
+              }}
+              onPaste={e => {
+                e.preventDefault();
+                const value = e.clipboardData.getData('text').trim();
+                const valid = isRoomCode(value) && value.length === GAME_CONFIG.PARTY_CODE_LENGTH;
+                setCode(valid ? value : '');
+                setInviteId(null);
+                setError(valid ? '' : 'Skriv två siffror.');
+              }}
+              placeholder="Två siffror" autoComplete="off" maxLength={GAME_CONFIG.PARTY_CODE_LENGTH} required />
           </label> : <fieldset>
             <legend className="mode-label">Kortspel <span>2–{GAME_CONFIG.MAX_PLAYERS} spelare · En mobil var</span></legend>
             <div className="mode-list">

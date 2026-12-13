@@ -1,7 +1,8 @@
 import { test, expect, Page, Browser } from '@playwright/test';
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
-import { connectFirestoreEmulator, doc, getDoc, getFirestore, updateDoc } from 'firebase/firestore';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, runTransaction, updateDoc } from 'firebase/firestore';
+import { partyCodes } from '../src/utils/party';
 import { CARD_POOL, CAN_CUP_CARD_POOL } from '../src/config/cards';
 import type { Party } from '../src/types/game';
 
@@ -24,6 +25,7 @@ async function room(host: Page, browser: Browser, mode: string) {
   await button(host, new RegExp(mode)).click();
   await button(host, 'Skapa spelrum').click();
   const code = await host.getByTestId('room-code').innerText();
+  expect(code).toMatch(/^\d{2}$/);
   const guest = await browser.newPage({ viewport: { width: 360, height: 680 } });
   await open(guest, '/?kod=' + code, 'Noel');
   await button(guest, 'Gå med i rummet').click();
@@ -44,6 +46,79 @@ async function room(host: Page, browser: Browser, mode: string) {
   }
   return { guest, code, ref, start, state };
 }
+
+test('A shared game URL opens the right lobby on a new phone and survives reload', async ({ page, browser }) => {
+  await open(page, '/', 'Kim');
+  await button(page, /Can Cup/).click();
+  await button(page, 'Skapa spelrum').click();
+  const code = await page.getByTestId('room-code').innerText();
+  const guest = await browser.newPage({ viewport: { width: 360, height: 680 } });
+  const gameUrl = page.url();
+  const token = new URL(gameUrl).searchParams.get('r');
+  expect(token).toBeTruthy();
+  await open(guest, gameUrl, 'Nina');
+  await expect(guest.getByLabel('Rumskod')).toHaveValue(code);
+  expect(new URL(guest.url()).searchParams.get('r')).toBe(token);
+  await button(guest, 'Gå med i rummet').click();
+  await expect(page.getByText('Nina')).toBeVisible();
+  await guest.reload();
+  await expect(guest.getByText('I rummet · 2')).toBeVisible();
+  await button(guest, 'Lämna rummet').click();
+  await expect(page.getByText('I rummet · 1')).toBeVisible();
+  await open(guest, '/?kod=' + code + '&r=old-room', 'Nina');
+  await button(guest, 'Gå med i rummet').click();
+  await expect(guest.getByRole('alert')).toContainText('gått ut');
+  await expect(page.getByText('I rummet · 1')).toBeVisible();
+  await button(page, 'Lämna rummet').click();
+  await expect(page.getByLabel('Ditt smeknamn')).toBeVisible();
+  await open(guest, '/?kod=' + code, 'Nina');
+  await button(guest, 'Gå med i rummet').click();
+  await expect(guest.getByRole('alert')).toContainText('Hittar inte rum ' + code);
+  await guest.close();
+});
+
+test('Two hosts competing for one expired code never overwrite the winning room', async ({ page, browser }) => {
+  const codes = partyCodes();
+  expect(new Set(codes).size).toBe(100);
+  const refs = codes.map(code => doc(db, 'parties', 'room-' + code));
+  const other = await browser.newPage();
+  await Promise.all([open(page, '/', 'Liv'), open(other, '/', 'Eli')]);
+  // Only reserve unused slots in the local emulator. Keep existing test rooms intact.
+  const reserved = await runTransaction(db, async tx => {
+    const docs = await Promise.all(refs.map(ref => tx.get(ref)));
+    const empty = docs.filter(d => !d.exists());
+    const last = empty.find(d => d.id.startsWith('room-0')) ?? empty[0];
+    for (const d of empty) {
+      tx.set(d.ref, { code: d.id.slice(5), expiresAt: d === last ? 1 : Date.now() + 120000, fixture: auth.currentUser!.uid });
+    }
+    return { last: last.id.slice(5), refs: empty.map(d => d.ref) };
+  });
+  try {
+    await Promise.all([page, other].map(p => button(p, 'Skapa spelrum').click()));
+    const outcomes = await Promise.all([page, other].map(p =>
+      p.getByTestId('room-code').or(p.getByRole('alert')).innerText({ timeout: 25000 })));
+    expect(outcomes).toContain(reserved.last);
+    expect(outcomes).toContain('Alla rumskoder är upptagna. Försök igen om en stund.');
+    const winner = outcomes.indexOf(reserved.last);
+    const host = [page, other][winner];
+    const guest = [page, other][1 - winner];
+    await expect(host.getByText(winner === 0 ? 'Liv (du)' : 'Eli (du)')).toBeVisible();
+    await button(guest, /^Gå med$/).click();
+    await guest.getByLabel('Rumskod').fill(reserved.last);
+    await button(guest, 'Gå med i rummet').click();
+    await expect(host.getByText('I rummet · 2')).toBeVisible();
+    await button(guest, 'Lämna rummet').click();
+    await expect(host.getByText('I rummet · 1')).toBeVisible();
+    await button(host, 'Lämna rummet').click();
+    await expect(host.getByLabel('Ditt smeknamn')).toBeVisible();
+  } finally {
+    await other.close();
+    await runTransaction(db, async tx => {
+      const docs = await Promise.all(reserved.refs.map(ref => tx.get(ref)));
+      for (const d of docs) if (d.data()?.fixture === auth.currentUser!.uid) tx.delete(d.ref);
+    });
+  }
+});
 
 test('Classic – one round, score, duplicate name, reconnect and rematch', async ({ page, browser }) => {
   const { guest, code, start, state } = await room(page, browser, 'Classic Duel');

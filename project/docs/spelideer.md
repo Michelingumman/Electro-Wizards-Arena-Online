@@ -47,6 +47,19 @@ Dela upp er i 3–6 lag. Ett lag i taget väljer en ledtrådsgivare. Värden vis
 - **Bortaläktaren** ger lagen egna färger och korta, tysta teckendueller. Bra när det är för högljutt för rim och charader.
 - **Hemmaplan** låter värden lägga in egna kategorier och frågor för kvällen. Visa en förhandsgranskning och låt alltid gruppen hoppa över en fråga.
 
+## Can Cup på två skärmar
+
+Testa på dator och mobil. Räkna bara i spelet. Ställ in en kort match och låt den som testar på mobilen själv hitta nästa steg.
+
+| Steg | Vad vi kontrollerar |
+|---|---|
+| Anslut från mobilen via länken | Rätt kod är ifylld. Båda namnen syns en gång på varje skärm. |
+| Spela ett kort var | Båda ser samma tur och resultat. Går det att välja mål och förstå vem som ska bekräfta? |
+| Ladda om mobilen mitt i matchen | Samma hand, tur och mätare kommer tillbaka. Inget kort spelas två gånger. |
+| Avsluta och välj revansch | Båda ser samma utfall. Mätarna återställs och en ny hand delas ut. |
+
+Vid problem, anteckna steget, vad du tryckte på, vad du väntade dig och vad varje skärm visade. Prova samma steg en gång till. Skilj på en blockerad match, olika spelstatus och en otydlig knapp. Testa sedan samma steg efter ändringen.
+
 ## Ett första speltest med vänner
 
 1. Spela två korta matcher med fyra personer och två med åtta. Byt startspelare. Skriv upp när ett drag kräver en förklaring, vilka kort som aldrig används och hur länge en spelare väntar.

@@ -144,6 +144,7 @@ export interface Party {
   };
   drunkTimerLastSyncedAt?: number;
   expiresAt?: number;
+  inviteId?: string;
 }
 
 export interface GameAction extends GameActionSegment {

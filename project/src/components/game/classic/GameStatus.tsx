@@ -6,6 +6,7 @@ import { getMode } from '../../../config/modes';
 import { Party, Player } from '../../../types/game';
 import { RuleList, RuleSummary } from './RoomRules';
 import { afterskiStandings, classicStandings } from '../../../utils/matchRules';
+import { invitePath } from '../../../utils/party';
 import { CanCupEndScreen } from '../modern/CanCupEndScreen';
 
 interface Props {
@@ -31,7 +32,7 @@ export function GameStatus({ party, currentPlayer, canStart, onStartGame }: Prop
         <p data-testid="room-code" className="my-3 text-5xl font-semibold tabular-nums tracking-[.14em] pl-[.14em]">{party.code}</p>
         <button className="inline-flex min-h-11 items-center gap-2 text-sm text-[var(--mode)]" onClick={async () => {
           try {
-            await navigator.clipboard.writeText(location.origin + '/?kod=' + party.code);
+            await navigator.clipboard.writeText(location.origin + invitePath(party.code, party.inviteId));
             setCopy('Länk kopierad!');
           } catch { setCopy('Dela koden ' + party.code); }
         }}><Copy size={16}/>{copy}</button>

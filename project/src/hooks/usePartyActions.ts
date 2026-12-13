@@ -4,7 +4,7 @@ import { auth, db, serverNow } from '../lib/firebase';
 import { Party, Player, GameMode, GameSettings } from '../types/game';
 import { generateInitialCards } from '../utils/cardGeneration';
 import { classicAfterDeparture } from '../utils/matchRules';
-import { generatePartyCode } from '../utils/party';
+import { isRoomCode, partyCodes } from '../utils/party';
 import { GAME_CONFIG } from '../config/gameConfig';
 
 export const defaults: GameSettings = {
@@ -41,41 +41,58 @@ const clearActions = {
   pendingCanCupFollowUp: null, pendingCanCupReplacementChoice: null,
 };
 
+function expired(party: Party) {
+  return party.expiresAt !== undefined && party.expiresAt <= serverNow();
+}
+
+function renew() {
+  return serverNow() + GAME_CONFIG.PARTY_LIFETIME_MS;
+}
+
 export function usePartyActions() {
   const createParty = useCallback(async (player: Identity, gameMode: GameMode = 'classic') => {
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const code = generatePartyCode();
-      const ref = doc(db, 'parties', 'room-' + code);
-      const created = await runTransaction(db, async tx => {
-        if ((await tx.get(ref)).exists()) return false;
+    const codes = partyCodes();
+    const inviteId = crypto.randomUUID().slice(0, 8);
+    // Usually one read. Batch the retries to avoid 100 round trips near capacity.
+    for (let size = 1; codes.length; size = Math.min(size * 2, 16)) {
+      const batch = codes.splice(0, size);
+      const partyId = await runTransaction(db, async tx => {
+        const rooms = await Promise.all(batch.map(code => tx.get(doc(db, 'parties', 'room-' + code))));
+        const index = rooms.findIndex(room => !room.exists() || expired(room.data() as Party));
+        if (index < 0) return null;
         const party: Omit<Party, 'id'> = {
-          code, gameMode, status: 'waiting', leaderId: player.id, currentTurn: player.id,
+          code: batch[index], inviteId, gameMode, status: 'waiting', leaderId: player.id, currentTurn: player.id,
           players: [createPlayer(player, gameMode, true)], settings: defaults,
-          expiresAt: serverNow() + 7 * 86400000,
+          expiresAt: renew(),
         };
-        tx.set(ref, party);
-        return true;
+        tx.set(rooms[index].ref, party);
+        return rooms[index].id;
       });
-      if (created) return ref.id;
+      if (partyId) return { partyId, inviteId };
     }
-    throw new Error('Kunde inte hitta en ledig kod. Försök igen.');
+    throw new Error('Alla rumskoder är upptagna. Försök igen om en stund.');
   }, []);
 
-  const joinParty = useCallback(async (partyId: string, player: Identity) => {
-    const ref = doc(db, 'parties', partyId);
-    await runTransaction(db, async tx => {
+  const joinParty = useCallback(async (code: string, player: Identity, inviteId?: string | null) => {
+    if (!isRoomCode(code)) throw new Error('Skriv två siffror.');
+    const ref = doc(db, 'parties', 'room-' + code);
+    return runTransaction(db, async tx => {
       const party = (await tx.get(ref)).data() as Party | undefined;
-      if (!party) throw new Error('Rummet finns inte längre.');
-      if (party.players.some(p => p.id === player.id)) return;
+      if (!party || party.code !== code) throw new Error('Hittar inte rum ' + code + '. Kontrollera koden med värden.');
+      if (expired(party) || (inviteId && inviteId !== party.inviteId)) {
+        throw new Error('Inbjudan har gått ut. Be värden om en ny länk.');
+      }
+      const room = { partyId: ref.id, inviteId: party.inviteId };
+      if (party.players.some(p => p.id === player.id)) return room;
       if (party.status !== 'waiting') throw new Error('Matchen har redan startat.');
       if (party.players.length >= GAME_CONFIG.MAX_PLAYERS) throw new Error('Rummet är fullt.');
       if (party.players.some(p => p.name.trim().toLowerCase() === player.name.toLowerCase())) {
         throw new Error('Namnet är upptaget. Välj ett annat smeknamn.');
       }
       const joined = createPlayer(player, party.gameMode ?? 'classic', false, party.settings);
-      tx.update(ref, { players: [...party.players, joined] });
+      tx.update(ref, { players: [...party.players, joined], expiresAt: renew() });
+      return room;
     });
-    return partyId;
   }, []);
 
   const startGame = useCallback(async (partyId: string, rematch = false) => {
@@ -89,7 +106,7 @@ export function usePartyActions() {
         createPlayer(p, party.gameMode ?? 'classic', p.id === party.leaderId, party.settings));
       const first = players[Math.floor(Math.random() * players.length)];
       tx.update(ref, {
-        ...clearActions, players, currentTurn: first.id, status: 'playing', turnsPlayed: 0,
+        ...clearActions, players, currentTurn: first.id, status: 'playing', turnsPlayed: 0, expiresAt: renew(),
         winner: null, lastAction: deleteField(), drunkTimerLastSyncedAt: serverNow(),
       });
     });
