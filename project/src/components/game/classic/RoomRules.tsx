@@ -8,13 +8,15 @@ function roomRules(party: Party) {
   const minutes = (settings.drunkTimeLimitSeconds ?? 600) / 60;
   const tie = 'Vid lika vinner lägst berusning, sedan mest mana.';
   if (id === 'bar') return {
-    summary: '8 rundor · 2–6 barer · Flest klunkar vinner',
+    summary: '8 rundor + bonus · 2–6 barer · Flest klunkar vinner',
     tips: [
       'Fyll lagets glas. Rätt svar ger 2 klunkar. En lyckad bluff ger 1 extra.',
+      'Frågelådan öppnar i 60 sekunder. Skriv en fråga eller passa. När alla är klara börjar matchen direkt.',
+      'Upp till tre frågor dyker upp som bonus. Övriga lag röstar på skribenten. Rätt namn ger 2 klunkar. Skribentens lag får 1 per lurad bar, högst 2. Vid lika avgör kaptenens röst om den finns bland toppnamnen, annars det översta av dem.',
       'På quiz har ni 25 sekunder att gissa själva och 30 att snacka ihop er. Kaptenen låser och byts varje runda. Spela kort för att ändra oddsen. Ni har två försvar.',
       'På personfrågor röstar ni om er själva. Rivalen gissar resultatet. I Snacka runt beskriver kaptenen ordet utan att säga det eller de tre förbjudna orden.',
       'När rösterna avgör vinner flest röster. Vid lika gäller det översta av de delade svaren.',
-      'I Snapsramsan tar en kompis tid på din mobil från första ordet till ”Skål!”. Snabbaste laget får 3 klunkar i lagets glas. I finalen får laget med minst tidsfel 4. Övriga lag med ett resultat får 1. Vid olika lagstorlek jämförs snittet.',
+      'I Snapsramsan tar en kompis tid på din mobil från första ordet till ”Skål!”. Snabbaste laget får 3 klunkar i lagets glas. I finalen ändras måltiden mellan matcher. Minst tidsfel ger 4. Övriga lag med ett resultat får 1. Vid olika lagstorlek jämförs snittet.',
       'Bordsskål efter runda 2, 5 och 8. Bekräfta en klunk på din mobil efter skålen. Din egen nota är separat från lagets glas.',
     ],
   };

@@ -3,7 +3,7 @@ import { Play, Square, Timer } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import type { Party } from '../types/game';
 import { due, kind, token, type Bar } from './engine';
-import { CHANT_MIN, LIMIT, TARGET, seconds, raceTotals } from './race';
+import { CHANT_MIN, LIMIT, seconds, raceTotals } from './race';
 import { chants } from './social';
 import type { SendAction } from './room';
 
@@ -85,15 +85,15 @@ export function TapRace({
       submit(LIMIT);
     }
   });
-  const hidden = pour && clock >= TARGET / 2 && result === undefined;
-  const fill = Math.min((result ?? Math.min(clock, TARGET / 2)) / TARGET, 1);
+  const hidden = pour && clock >= b.pourTarget / 2 && result === undefined;
+  const fill = Math.min((result ?? Math.min(clock, b.pourTarget / 2)) / b.pourTarget, 1);
   const action = pour ? (start ? 'Stäng kranen' : 'Öppna kranen') : start ? 'Stopp' : 'Start';
   const player = party.players.find((person) => person.id === me.id)?.name;
   return (
     <div className="bar-race">
       {pour ? (
         <>
-          <h2>Pricka {seconds(TARGET)}</h2>
+          <h2>Pricka {seconds(b.pourTarget)}</h2>
           <p>Tryck för att börja och igen för att stoppa. Klockan försvinner halvvägs.</p>
         </>
       ) : (
@@ -135,7 +135,7 @@ export function TapRace({
           {pour
             ? hidden
               ? 'Gå på känsla!'
-              : 'Mål · ' + seconds(TARGET)
+              : 'Mål · ' + seconds(b.pourTarget)
             : result !== undefined
               ? 'Din tid'
               : start
@@ -186,7 +186,7 @@ export function RaceResults({ party, b, i }: { party: Party; b: Bar; i: number }
         <small>{uneven ? 'Olika lagstorlek · snittet avgör' : 'Lägst ' + unit + ' vinner'}</small>
         {teams.map((team, n) => {
           const pub = b.teams[n];
-          const stats = raceTotals(ids[n], pub.times!, pour);
+          const stats = raceTotals(ids[n], pub.times!, pour ? b.pourTarget : undefined);
           return (
             <div key={n} className="bar-row">
               <span>
@@ -212,7 +212,7 @@ export function RaceResults({ party, b, i }: { party: Party; b: Bar; i: number }
                   <b>
                     {value === LIMIT ? 'Tiden ute · ' : ''}
                     {seconds(value)}
-                    {pour && ' · ' + seconds(Math.abs(TARGET - value)) + ' ifrån'}
+                    {pour && ' · ' + seconds(Math.abs(b.pourTarget - value)) + ' ifrån'}
                   </b>
                 </p>
               );

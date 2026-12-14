@@ -8,6 +8,20 @@ Tryck på **Jag tar risken** när kårens finstilta dyker upp. Om du backar tar 
 
 Tryck var som helst på ett annat lags ruta för att byta lag. Under **Ändra** väljer ni namn, färg och maskot. Om värden ändrar antalet lag fördelas alla på nytt.
 
+## Frågelådan
+
+Alla får samma 60 sekunder. Skriv en fråga på 5–120 tecken, välj **Ge mig en idé** och redigera förslaget eller tryck **Passa**. Matchen börjar direkt när alla är klara. Vid tidsgränsen räknas bara inskickade frågor. Om alla passar blir det en vanlig match med åtta rundor.
+
+### Bonus · Vem skrev?
+
+Spelet drar högst tre olika frågor. Olika lag får komma till tals innan ett lag får en andra fråga. Första frågan dyker upp efter första rundan och resten vid olika tillfällen före finalen.
+
+De andra lagen har 25 sekunder att gissa vem i det utpekade laget som skrev frågan. Alla röstar på sin egen mobil. Flest röster inom laget avgör. Vid lika röstetal avgör kaptenens röst om den ligger på ett av toppnamnen. Annars vinner det översta av de likaplacerade namnen i den lottade listan.
+
+Rätt namn ger 2 klunkar i lagets glas. Skribentens lag får 1 klunk per lag som gissar fel, högst 2. Ett lag utan röster ger ingen bonus. När namnet avslöjas väljer skribenten någon vid bordet som svarar högt på själva frågan.
+
+Spelet visar skribenten först när rösterna är klara. Frågor och svar finns i det offentligt läsbara rumsdokumentet under spelets gång. Skriv inget känsligt. Oanvända frågor rensas efter urvalet. Spelade frågor rensas när ni går vidare från avslöjandet.
+
 ## Så vinner ni
 
 Fyll lagets glas med klunkar. Flest klunkar efter åtta rundor vinner. Vid lika delar lagen segern. Alla spelar på varsin mobil. På quiz har ni 25 sekunder att gissa själva och sedan 30 sekunder att snacka ihop er. När alla har gissat kan kaptenen låsa svaret. Vid timeout gäller flest röster. Vid lika gäller det översta av de delade alternativen. Inga svar ger noll.
@@ -20,24 +34,28 @@ Rätt svar ger 2 klunkar. Kaptenen kan spela ett kort eller gå direkt till frå
 | 2. Snapsramsan | Alla får samma tungvrickare. Läs högt medan en kompis trycker Start på din mobil vid första ordet och Stopp vid ”Skål!”. Vid felsägning börjar du om med klockan igång. Stoppknappen är spärrad första sekunden för att undvika dubbeltryck. Lägst sammanlagd tid ger 3 klunkar i lagets glas. |
 | 3. Vem i baren? | Rösta om ert eget lag. Rivalerna gissar vem som fick flest röster. Alla delade förstaplatser godkänns. |
 | 4. Bartenderns val | Servera en av tre frågor till en rival. Lägg till ett eget felaktigt svar som ger 1 extra klunk om rivalen väljer det. |
-| 5. Snacka runt | Välj ett ord åt en annan bar. Deras kapten har 40 sekunder på sig att beskriva det högt utan att säga själva ordet eller de tre tabuorden. |
+| 5. Snacka runt | Välj ett ord åt en annan bar. Deras kapten har 40 sekunder på sig att beskriva det högt utan att säga själva ordet eller de tre tabuorden. Sättet att beskriva varierar, till exempel som sportkommentator eller som i en tv-reklam. |
 | 6. Barens bluff | Skriv två sanningar och en lögn om er. Lura motståndarna för 1 extra klunk. Ni kan också välja en färdig fråga. |
 | 7. Hur många? | Rösta ja eller nej på en egen eller föreslagen fråga. Rivalerna gissar hur många som svarade ja. |
-| 8. Perfekta tappen | Öppna kranen och stäng den efter exakt 3,00 sekunder. Klockan döljs halvvägs. Minst sammanlagt tidsfel vinner 4 klunkar. |
+| 8. Perfekta tappen | Öppna kranen och stäng den vid den visade måltiden mellan 2,50 och 5,00 sekunder. Klockan döljs halvvägs. Minst sammanlagt tidsfel vinner 4 klunkar. |
 
 I runda 3, 5 och 7 avgör rösterna direkt. I båda tidstävlingarna har alla 90 sekunder på sig att genomföra sitt försök. Klockan på den egna mobilen mäter tiden och sparar försökets start vid omladdning. Ett uteblivet resultat räknas som 15,00 sekunder. Lag med olika antal spelare jämförs på snitt per spelare. Övriga lag med minst en målgång får 1 klunk. Lag utan målgång får 0.
 
 ## Bordsskålar
 
-* Efter runda 2 leder värden **CSN-skålen**. Värden ropar ”För bidraget!” och alla svarar ”Och för lånet!”.
-* Efter runda 5 blir det **Nachspiel i Oslo**. Varje kapten skålar för sitt lag på norska. Laget härmar dialekten.
-* Efter finalen leder vinnarna **Segerskålen**. Hela bordet sjunger lagnamnet som en fotbollsklack.
+Efter runda 2 leder värden en skål, efter runda 5 leder varje kapten sin egen bar och efter finalen hyllas vinnarna. Varje tillfälle har sex varianter. I CSN-skålen ropar värden ”För bidraget!” och alla svarar ”Och för lånet!”.
 
 Tryck på **Bekräfta · 1 klunk** efter skålen. Tryck på **Ångra** om du råkade trycka fel.
 
 Lagets glas visar ställningen. Dina egna bekräftelser står separat på slutnotan. De sparas i den öppna fliken på din mobil och följer med vid omladdning. En ny match får en ny nota. Skålarna går utan tidtagning och påverkar inte lagets resultat.
 
 **Din tur** visas när du behöver göra något. Öppna kugghjulet uppe till höger för att ställa in ljud och vibration eller lämna rummet. Valen sparas i din webbläsare och gäller alla fem spel. En kort puls markerar din tur, en dubbelpuls en utmaning och tre pulser ett resultat. [Safari på iPhone saknar stöd för Vibration API](https://caniuse.com/vibration). Där finns turmarkeringen och ljudsignalerna.
+
+## Spela igen
+
+Första kaptenen flyttas en plats för varje match. När ni spelar igen eller byter lag i samma rum följer historiken med. Även i ett nytt rum kan värdens webbläsare återanvända den. Den sparar ett matchnummer och nummer för färdigt innehåll. Egna frågor, namn och röster följer aldrig med i historiken.
+
+Spelet prioriterar osedda drinkgåtor, frågeförslag och ord. Snapsramsan, sättet att beskriva ordet, de tre skålarna och finalens måltid varierar också. När en kategori tar slut kommer äldre alternativ tillbaka.
 
 ## Om någon försvinner
 
@@ -48,6 +66,8 @@ Använd smeknamn. Rumskoder och dolda vyer är inga sekretesskydd. Firestore-reg
 ## Innehåll och test
 
 [Frågebanken](../src/bar/bank.ts) har 38 dryckesgåtor och 20 frågor om uteliv, lekar och musik. Ett serverat svar återkommer inte som facit i samma match. [Sociala rundor](../src/bar/social.ts) innehåller 8 snapsramsor, 60 vem-frågor, 40 hur-många-frågor och 50 ord med sju möjliga tabuord. [Kortleken](../src/bar/cards.ts) innehåller 20 specialkort.
+
+[Revanschtestet](../tests/replay.spec.ts) spelar 24 matcher i följd med tre lag och granskar variation, kaptensbyten och bonuspoäng.
 
 Installera WebKit med `npx playwright install webkit` i project och kör `npm test`. [Mobiltestet](../tests/bar.spec.ts) kör hela matchen med fyra webbläsarsessioner. [Belastningstestet](../tests/barLoad.spec.ts) skickar röster och tider från 30 separata klienter till den lokala emulatorn. En livekväll med 30 spelare återstår att prova.
 

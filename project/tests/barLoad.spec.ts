@@ -31,8 +31,17 @@ test('Bar – 30 separate authenticated Firebase clients vote together in the em
     );
     const s = balance(users, 6),
       b = startBar(s, Date.now());
-    play(b, s, users, users[0].id, true, { type: 'force' }, Date.now());
     const ref = users[0].ref;
+    await setDoc(ref, { bar: b, barVotes: [] });
+    await Promise.all(
+      users.map((u, k) => submitVote(u.ref, b, s, u.id, k % 2 ? 'Fråga ' + k + '?' : '', Date.now())),
+    );
+    const notes = (await getDocFromServer(ref)).data()!.barVotes;
+    expect(notes).toHaveLength(30);
+    readVotes(b, s, notes);
+    play(b, s, users, users[0].id, true, { type: 'tick' }, Date.now());
+    expect(b.letters).toHaveLength(3);
+    play(b, s, users, users[0].id, true, { type: 'force' }, Date.now());
     await setDoc(ref, { bar: b, barVotes: [] });
     const t = Date.now();
     await Promise.all(users.map((u, k) => submitVote(u.ref, b, s, u.id, k % 4, Date.now())));
@@ -50,6 +59,15 @@ test('Bar – 30 separate authenticated Firebase clients vote together in the em
     play(b, s, users, users[0].id, true, { type: 'tick' }, Date.now());
     expect(b.stage).toBe('talk');
     play(b, s, users, users[0].id, true, { type: 'tick' }, b.since + 31000);
+    play(b, s, users, users[0].id, true, { type: 'next' }, b.since + 6000);
+    expect(b.stage).toBe('mystery');
+    await setDoc(ref, { bar: b, barVotes: [] });
+    const rivals = users.filter((_, k) => k % 6 !== b.mystery!.team);
+    await Promise.all(rivals.map((u) => submitVote(u.ref, b, s, u.id, 0, b.since + 500)));
+    readVotes(b, s, (await getDocFromServer(ref)).data()!.barVotes);
+    expect(allVoted(b, s)).toBe(true);
+    play(b, s, users, users[0].id, true, { type: 'tick' }, b.since + 1000);
+    expect(b.stage).toBe('unmask');
     play(b, s, users, users[0].id, true, { type: 'next' }, b.since + 6000);
     expect(b.stage).toBe('race');
     await setDoc(ref, { bar: b, barVotes: [] });

@@ -148,6 +148,7 @@ export interface Party {
   inviteId?: string;
   quiz?: Quiz | null;
   bar?: import('../bar/engine').Bar | null;
+  barHistory?: import('../bar/replay').History | null;
   barVotes?: import('../bar/ballots').Ballot[];
   seating?: import('../bar/teams').Setup;
 }

@@ -1,4 +1,19 @@
-import { CHANT_MIN, LIMIT, WINDOW_MS, rankRace, raceTotals, type Times } from './race';
+import { CHANT_MIN, LIMIT, WINDOW_MS, rankRace, raceTotals, targets, type Times } from './race';
+import { dealFresh, nextHistory, nextIndex, rituals, styles, type History } from './replay';
+import {
+  WRITE_MS,
+  allWritten,
+  bonusNext,
+  cleanNote,
+  closeInbox,
+  hasWritten,
+  openLetter,
+  revealLetter,
+  validGuess,
+  validNote,
+  type Letter,
+  type Mystery,
+} from './notes';
 import { bank, type Fact } from './bank';
 import { who, howMany, challenges, chants } from './social';
 import { type Power, cards, deal, isAttack, pick, shuffle } from './cards';
@@ -18,7 +33,8 @@ export const REVEAL_MS = 6000;
 export const VOTE_SECONDS = 25;
 export const TALK_SECONDS = 30;
 export const DESCRIBE_SECONDS = 40;
-export type Stage = 'race' | 'serve' | 'poll' | 'react' | 'guess' | 'talk' | 'result';
+export type Stage =
+  'write' | 'mystery' | 'unmask' | 'race' | 'serve' | 'poll' | 'react' | 'guess' | 'talk' | 'result';
 type Question = {
   text: string;
   options: string[];
@@ -38,6 +54,7 @@ export type Send = {
 };
 export type Act =
   | Send
+  | { type: 'write'; value: string }
   | { type: 'time'; value: number }
   | { type: 'poll' | 'vote' | 'lock'; value: number }
   | { type: 'counter'; use: boolean }
@@ -69,6 +86,13 @@ type Pub = {
 };
 export type Bar = {
   id: string;
+  history: History;
+  style: string;
+  pourTarget: number;
+  rituals: { host: number; team: number; win: number };
+  notes: Record<string, string>;
+  letters: Letter[];
+  mystery?: Mystery;
   chant: string;
   round: number;
   stage: Stage;
@@ -97,7 +121,11 @@ export const voteTime = (b: Bar, t: Pub) =>
 export const talkTime = (t: Pub) =>
   (t.attacks.includes('shot') ? 20 : TALK_SECONDS) + (t.play === 'phone' ? 10 : t.play === 'time' ? 15 : 0);
 export const whoCanVote = (b: Bar, t: Pub, id: string) =>
-  kind(b) === 'active' ? id !== t.captain : !t.attacks.includes('solo') || id === answerer(t);
+  b.stage === 'mystery'
+    ? t !== b.teams[b.mystery!.team]
+    : kind(b) === 'active'
+      ? id !== t.captain
+      : !t.attacks.includes('solo') || id === answerer(t);
 const invalid = (reason = 'Det valet är låst.') => {
   throw Error(reason);
 };
@@ -116,11 +144,11 @@ function standard(q: Fact) {
   return question(q.text, q.right, q.wrong);
 }
 function draw(b: Bar, topic: Fact['topic'] = 'drink') {
-  const pool = bank.filter((f) => f.topic === topic && !b.used.includes(f.key));
+  const pool = bank.flatMap((f, index) => (f.topic === topic && !b.used.includes(f.key) ? [index] : []));
   if (!pool.length) throw Error('Frågorna är slut.');
-  const fact = pick(pool);
-  b.used.push(fact.key);
-  return bank.indexOf(fact);
+  const [index] = dealFresh(b.history, topic, pool, 1);
+  b.used.push(bank[index].key);
+  return index;
 }
 function initialize(b: Bar, s: Setup, now: number) {
   const k = kind(b);
@@ -134,19 +162,22 @@ function initialize(b: Bar, s: Setup, now: number) {
   b.since = now;
   const shared = k === 'common' ? standard(bank[draw(b)]) : null;
   const captainTurn = rounds.slice(0, b.round).filter((r) => r.kind !== 'chant' && r.kind !== 'pour').length;
-  const pool = shuffle(
-    Array.from(
-      { length: k === 'who' ? who.length : k === 'count' ? howMany.length : challenges.length },
-      (_, i) => i,
-    ),
-  );
+  const pool =
+    k === 'who' || k === 'count' || k === 'active'
+      ? dealFresh(
+          b.history,
+          k,
+          (k === 'who' ? who : k === 'count' ? howMany : challenges).map((_, i) => i),
+          s.teams.length * 3,
+        )
+      : [];
   b.teams = s.teams.map(({ ids }, i) => {
     const menu = k === 'quiz' || k === 'lie' ? [draw(b), draw(b), draw(b, 'night')] : [];
     return {
       ...(race(b) ? { times: {} } : {}),
       score: b.teams[i]?.score ?? 0,
       shields: b.teams[i]?.shields ?? 2,
-      captain: ids[captainTurn % ids.length],
+      captain: ids[(captainTurn + b.history.run) % ids.length],
       served: false,
       ...(shared ? { question: structuredClone(shared) } : {}),
       attacks: [],
@@ -160,11 +191,22 @@ function initialize(b: Bar, s: Setup, now: number) {
     };
   });
 }
-export function startBar(s: Setup, now: number): Bar {
+export function startBar(s: Setup, now: number, previous?: History): Bar {
   if (!canPlay(s)) return invalid('Minst två i varje bar.');
+  const history = nextHistory(previous);
   const b: Bar = {
     id: crypto.randomUUID(),
-    chant: pick(chants),
+    history,
+    notes: {},
+    letters: [],
+    chant: chants[nextIndex(history, 'chant', chants.length)],
+    style: styles[nextIndex(history, 'style', styles.length)],
+    pourTarget: targets[nextIndex(history, 'pour', targets.length)],
+    rituals: {
+      host: nextIndex(history, 'host', rituals.host.length),
+      team: nextIndex(history, 'team', rituals.team.length),
+      win: nextIndex(history, 'win', rituals.win.length),
+    },
     round: 0,
     stage: 'serve',
     since: now,
@@ -177,6 +219,7 @@ export function startBar(s: Setup, now: number): Bar {
   for (const id of s.teams.flatMap((t) => t.ids))
     b.stats[id] = { hits: 0, errors: 0, tricks: 0, attacks: 0, served: 0, misses: 0 };
   initialize(b, s, now);
+  b.stage = 'write';
   return b;
 }
 function serve(b: Bar, s: Setup, i: number, m: Send) {
@@ -360,19 +403,25 @@ export function allVoted(b: Bar, s: Setup) {
   return b.teams.every((t, i) => s.teams[i].ids.every((id) => !whoCanVote(b, t, id) || voted(t, id)));
 }
 export function due(b: Bar, t: Pub) {
+  if (b.stage === 'write') return b.since + WRITE_MS;
+  if (b.stage === 'mystery') return b.since + VOTE_SECONDS * 1000;
   if (b.stage === 'race') return b.since + WINDOW_MS;
   const span =
     b.stage === 'guess' ? voteTime(b, t) : b.stage === 'talk' ? talkTime(t) : b.stage === 'react' ? 22 : 0;
   return b.since + span * 1000;
 }
 export function progress(b: Bar, s: Setup, players: Member[], now: number, force = false) {
-  if (b.stage === 'race') {
+  if (b.stage === 'write') {
+    if (allWritten(b, s) || now >= b.since + WRITE_MS) closeInbox(b, s, now);
+  } else if (b.stage === 'mystery') {
+    if (allVoted(b, s) || now >= due(b, b.teams[0])) revealLetter(b, now);
+  } else if (b.stage === 'race') {
     if (!raceComplete(b, s) && now < b.since + WINDOW_MS) return;
     const precision = kind(b) === 'pour';
     const totals = b.teams.map((t, i) => {
       // Keep the result intact if someone leaves while the scores are shown.
       for (const id of s.teams[i].ids) t.times![id] ??= LIMIT;
-      return raceTotals(s.teams[i].ids, t.times!, precision);
+      return raceTotals(s.teams[i].ids, t.times!, precision ? b.pourTarget : undefined);
     });
     const gains = rankRace(totals, precision);
     b.teams.forEach((t, i) => {
@@ -433,6 +482,11 @@ export function play(
     cap = t.captain === uid;
   const canAdvance = host || now - b.since > 45000;
   switch (action.type) {
+    case 'write':
+      if (b.stage !== 'write' || now >= due(b, t) || hasWritten(b, uid) || !validNote(action.value))
+        invalid();
+      b.notes[uid] = cleanNote(action.value);
+      break;
     case 'time':
       if (!validTime(b, t, uid, action.value, now)) return invalid();
       t.times![uid] = action.value;
@@ -470,6 +524,11 @@ export function play(
       break;
     case 'vote':
     case 'lock': {
+      if (b.stage === 'mystery') {
+        if (action.type !== 'vote' || now >= due(b, t) || !validGuess(b, i, uid, action.value)) invalid();
+        t.votes[uid] = action.value;
+        break;
+      }
       const voting = action.type === 'vote',
         q = t.question;
       if (
@@ -491,7 +550,10 @@ export function play(
       break;
     }
     case 'next':
-      if (!canAdvance || b.stage !== 'result' || final(b) || now < b.since + REVEAL_MS) invalid();
+      if (!canAdvance || !['result', 'unmask'].includes(b.stage) || final(b) || now < b.since + REVEAL_MS)
+        invalid();
+      if (b.stage === 'result' && bonusNext(b) && openLetter(b, s, players, now)) return;
+      delete b.mystery;
       b.round++;
       initialize(b, s, now);
       return;
@@ -499,7 +561,7 @@ export function play(
       if (!canAdvance || !['poll', 'serve'].includes(b.stage)) invalid();
       break;
     case 'tick':
-      if (!['guess', 'talk', 'react', 'race'].includes(b.stage)) invalid();
+      if (!['write', 'mystery', 'guess', 'talk', 'react', 'race'].includes(b.stage)) invalid();
       break;
   }
   progress(b, s, players, now, action.type === 'force');
@@ -515,11 +577,13 @@ export function departure(
   now: number,
 ) {
   const t = b.teams[oldTeam];
+  if (b.notes) delete b.notes[uid];
+  b.letters = b.letters?.filter((note) => note.author !== uid) ?? [];
   if (t.captain === uid) t.captain = s.teams[oldTeam].ids[0];
   if (t.solo === uid) t.solo = t.captain;
   if (b.stage === 'poll' && kind(b) === 'who') t.totals.splice(seatIndex, 1);
   if (b.stage === 'poll' && t.totals.every((n) => n === 0)) t.ballots = [];
-  if (b.stage !== 'result') {
+  if (b.stage !== 'result' && b.stage !== 'unmask') {
     delete t.votes[uid];
     if (t.times) delete t.times[uid];
   }

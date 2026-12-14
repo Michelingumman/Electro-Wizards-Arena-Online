@@ -5,6 +5,7 @@ import type { Party } from '../types/game';
 import { seating, type Seating } from './teams';
 import { final, play, startBar, token, type Act } from './engine';
 import { GAME_CONFIG } from '../config/gameConfig';
+import { storedHistory } from './replay';
 
 export type Action = Act | Seating | { type: 'start' | 'lobby' };
 export type SendAction = (action: Action) => void;
@@ -14,8 +15,14 @@ export const version = (p: Party) => p.inviteId + '-' + (p.bar ? token(p.bar) : 
 // never vote on the next prompt, including after a room code has been reused.
 export async function dispatch(p: Party, action: Action) {
   const ref = doc(db, 'parties', p.id);
-  if ((action.type === 'vote' || action.type === 'time') && p.bar && p.seating && auth.currentUser) {
-    if (p.bar.stage !== (action.type === 'time' ? 'race' : 'guess')) throw Error('Rundan har ändrats.');
+  if (
+    (action.type === 'vote' || action.type === 'time' || action.type === 'write') &&
+    p.bar &&
+    p.seating &&
+    auth.currentUser
+  ) {
+    const stages = { time: ['race'], write: ['write'], vote: ['guess', 'mystery'] };
+    if (!stages[action.type].includes(p.bar.stage)) throw Error('Rundan har ändrats.');
     return submitVote(ref, p.bar, p.seating, auth.currentUser.uid, action.value, serverNow());
   }
   await runTransaction(
@@ -37,12 +44,14 @@ export async function dispatch(p: Party, action: Action) {
       const host = uid === game.leaderId;
       if (action.type === 'start' || action.type === 'lobby') {
         if (!host || game.status === 'playing') throw Error('Bara värden kan starta mellan matcher.');
-        if (action.type === 'lobby') tx.update(ref, { status: 'waiting', bar: null });
+        if (action.type === 'lobby')
+          tx.update(ref, { status: 'waiting', bar: null, barHistory: bar?.history ?? null });
         else {
           if (p.seating?.version !== s.version) throw Error('Lagen ändrades. Kontrollera dem först.');
           tx.update(ref, {
             status: 'playing',
-            bar: startBar(s, now),
+            bar: startBar(s, now, bar?.history ?? game.barHistory ?? storedHistory()),
+            barHistory: null,
             barVotes: [],
             expiresAt: now + GAME_CONFIG.PARTY_LIFETIME_MS,
           });

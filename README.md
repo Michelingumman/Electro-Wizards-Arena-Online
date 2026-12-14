@@ -4,7 +4,7 @@
 
 The arena uses React, TypeScript, Vite, Tailwind, Firebase Anonymous Auth and Firestore. Everyone joins from their own phone. Classic Duel, Afterski Arena and Can Cup support 2–10 players. [Gissa gänget](https://game.adammichelin.dev/?spel=gissa) supports 2–30 players, playing individually or in 2–6 teams.
 
-[Bar mot bar](https://game.adammichelin.dev/?spel=bar) · [Spelregler, test och frågebank](project/docs/bar-mot-bar.md). Four to thirty players in two to six teams compete in eight rounds of drink riddles, bluffs, polls, a timed Swedish tongue twister and a precision finale. Three table toasts have personal confirmations stored in the browser tab. Use nicknames and avoid sensitive text. The room contents are readable under the project's current Firestore rules.
+[Bar mot bar](https://game.adammichelin.dev/?spel=bar) · [Spelregler, test och frågebank](project/docs/bar-mot-bar.md). Four to thirty players in two to six teams compete in eight rounds of drink riddles, bluffs, polls, a timed Swedish tongue twister and a precision finale. Players can write a question in the opening minute, then guess the writer during up to three bonus votes. Rematches rotate captains and favor unseen prompts. Three table toasts have personal confirmations stored in the browser tab. Use nicknames and avoid sensitive text. The room contents are readable under the project's current Firestore rules.
 
 ## Mobile controls
 

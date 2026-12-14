@@ -168,7 +168,8 @@ export function usePartyActions() {
           tx.update(ref, { players, leaderId, currentTurn: leaderId, seating, bar, barVotes: [],
             status: final(bar) && bar.stage === 'result' ? 'finished' : 'playing' });
         } else {
-          tx.update(ref, {players, leaderId, currentTurn: leaderId, seating, bar:null, barVotes:[], status:'waiting'});
+          tx.update(ref, {players, leaderId, currentTurn: leaderId, seating, bar:null, barVotes:[],
+            barHistory:bar?.history ?? party.barHistory ?? null, status:'waiting'});
         }
         return;
       }

@@ -235,6 +235,7 @@ test('Bar – six small phones, boost and sabotage, the deciding point is explai
   }
   await expect(page.getByText('6 av 30 inne')).toBeVisible();
   await button(page, 'Starta match').click();
+  await Promise.all(phones.map(p => button(p, /^Passa$/).click()));
   await expect(button(page, 'Vi är redo')).toBeVisible();
   const bar = (await state()).bar!;
   bar.hand = ['short','safe','ice'];

@@ -1,4 +1,7 @@
 import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { WriteNote, MysteryVote, MysteryResult } from './Inbox';
+import { allWritten, bonusNext } from './notes';
+import { keepHistory, ritual } from './replay';
 import { readVotes } from './ballots';
 import { allVoted, raceComplete, REVEAL_MS, serving, VOTE_SECONDS } from './engine';
 import { RaceResults, TapRace } from './TapRace';
@@ -157,7 +160,7 @@ function Lobby({ party: p, me, i, send }: Props) {
       ))}
       {edit && <Style team={s.teams[i]} save={send} close={() => setEdit(false)} />}
       <details>
-        <summary>Så spelar ni · 8 rundor</summary>
+        <summary>Så spelar ni · 8 rundor + bonus</summary>
         <RuleList party={p} />
       </details>
       <p className="bar-note">Rumsdata är offentligt läsbara. Använd smeknamn och skriv inget känsligt.</p>
@@ -188,7 +191,12 @@ function Scores({ party, b, i }: GameProps) {
       {teams.map((team, n) => {
         const t = b.teams[n];
         return (
-          <div key={n} style={tint(team)} data-own={i === n} data-gain={b.stage === 'result' && t.gain > 0}>
+          <div
+            key={n}
+            style={tint(team)}
+            data-own={i === n}
+            data-gain={(b.stage === 'result' || b.stage === 'unmask') && t.gain > 0}
+          >
             <div className="bar-pint" aria-hidden>
               <i
                 style={
@@ -365,7 +373,7 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
       <>
         <small>Bara du ser ordet · Beskriv högt</small>
         <h2 className="bar-word">{q.options[q.correct[0]]}</h2>
-        <p>Undvik ordet och de här tre</p>
+        <p>{b.style}</p>
         <div className="bar-bans">
           {q.ban?.map((w) => (
             <span key={w}>{w}</span>
@@ -521,8 +529,8 @@ function Receipt({ party: p, b, send, me, confirmed }: GameProps & { confirmed: 
       </div>
       <details>
         <summary>Klunkar per runda</summary>
-        {b.log.map((row) => (
-          <p key={row.title}>
+        {b.log.map((row, index) => (
+          <p key={index}>
             {row.title} · {row.points.join(' / ')}
           </p>
         ))}
@@ -614,32 +622,32 @@ function QuestionResult({ party: p, b, i }: GameProps) {
 function Reveal(props: GameProps) {
   const { b, party, me, send, now, i } = props;
   const tab = usePersonalTab(b, me.id);
-  const toast = final(b)
-    ? {
-        title: 'Segerskålen',
-        line: 'Höj glasen och sjung ”' + winningNames(party, b).join(' och ') + '!” som en fotbollsklack.',
-      }
-    : kind(b) === 'active'
-      ? {
-          title: 'Nachspiel i Oslo',
-          line: who(party, b.teams[i].captain) + ' skålar för laget på norska. Härma dialekten!',
-        }
-      : kind(b) === 'chant'
-        ? {
-            title: 'CSN-skålen',
-            line: who(party, party.leaderId) + ' ropar ”För bidraget!” Alla svarar ”Och för lånet!”',
-          }
-        : null;
+  const revealed = b.stage === 'unmask';
+  const toast = revealed
+    ? null
+    : final(b)
+      ? ritual('win', b.rituals.win, winningNames(party, b).join(' och '))
+      : kind(b) === 'active'
+        ? ritual('team', b.rituals.team, who(party, b.teams[i].captain))
+        : kind(b) === 'chant'
+          ? ritual('host', b.rituals.host, who(party, party.leaderId))
+          : null;
   const delay = Math.max(0, Math.ceil((b.since + REVEAL_MS - now) / 1000));
   return (
     <>
-      {b.teams[i].times ? <RaceResults {...props} /> : <QuestionResult {...props} />}
+      {revealed ? (
+        <MysteryResult {...props} />
+      ) : b.teams[i].times ? (
+        <RaceResults {...props} />
+      ) : (
+        <QuestionResult {...props} />
+      )}
       {toast && <TableToast {...toast} tab={tab} />}
       {final(b) ? (
         <Receipt {...props} confirmed={tab.total} />
       ) : (
         <>
-          <small>Härnäst · {rounds[b.round + 1].title}</small>
+          <small>Härnäst · {bonusNext(b) ? 'Bonus · Vem skrev?' : rounds[b.round + 1].title}</small>
           {me.id === party.leaderId || now - b.since > 45000 ? (
             <Button disabled={delay > 0} onClick={() => send({ type: 'next' })} aria-label="Nästa runda">
               {delay > 0 && !toast ? 'Nästa runda om ' + delay + ' s' : 'Nästa runda'}{' '}
@@ -655,6 +663,9 @@ function Reveal(props: GameProps) {
 }
 
 const screens = {
+  write: WriteNote,
+  mystery: MysteryVote,
+  unmask: Reveal,
   race: TapRace,
   serve: Order,
   poll: Poll,
@@ -667,7 +678,7 @@ function Match(props: GameProps) {
   const { b, party, me, send, i, now } = props,
     t = b.teams[i];
   const View = screens[b.stage],
-    timed = ['guess', 'talk', 'react'].includes(b.stage);
+    timed = ['write', 'mystery', 'guess', 'talk', 'react'].includes(b.stage);
   const left = Math.max(0, Math.ceil((due(b, t) - now) / 1000));
   const force =
     ['serve', 'poll'].includes(b.stage) &&
@@ -676,11 +687,15 @@ function Match(props: GameProps) {
     <>
       <div className="bar-round">
         <span>
-          {b.round + 1}/8 · {rounds[b.round].title}
+          {b.stage === 'write'
+            ? 'Frågelådan'
+            : b.mystery
+              ? 'Bonus · Vem skrev?'
+              : b.round + 1 + '/8 · ' + rounds[b.round].title}
         </span>
         {timed ? (
           <b className={left <= 4 ? 'urgent' : ''}>{left} s</b>
-        ) : t.times ? (
+        ) : t.times || b.mystery ? (
           <span>Hela laget</span>
         ) : (
           <span>
@@ -723,13 +738,17 @@ export default function BarRoom({ party, me }: Pick<Props, 'party' | 'me'>) {
   const pending = useRef(false);
   const s = party.seating;
   const b = useMemo(() => {
-    if (!party.bar || !party.seating || !party.barVotes?.length) return party.bar;
+    if (!party.bar || !party.seating || (party.bar.history && !party.barVotes?.length)) return party.bar;
     const copy = structuredClone(party.bar);
     readVotes(copy, party.seating, party.barVotes);
     return copy;
   }, [party]);
   const i = s?.teams.findIndex((t) => t.ids.includes(me.id)) ?? -1;
   const key = version(party);
+  const history = party.bar?.history;
+  useEffect(() => {
+    if (history && party.leaderId === me.id) keepHistory(history);
+  }, [history, party.leaderId, me.id]);
   const send = (a: Action) => {
     if (pending.current) return;
     pending.current = true;
@@ -750,9 +769,12 @@ export default function BarRoom({ party, me }: Pick<Props, 'party' | 'me'>) {
   useEffect(() => {
     if (!b || party.status !== 'playing') return;
     const clock = setInterval(() => setNow(serverNow()), 250);
-    const timed = ['react', 'guess', 'talk', 'race'].includes(b.stage);
+    const timed = ['write', 'mystery', 'react', 'guess', 'talk', 'race'].includes(b.stage);
     const deadline =
-      s && ((b.stage === 'guess' && allVoted(b, s)) || (b.stage === 'race' && raceComplete(b, s)))
+      s &&
+      ((b.stage === 'write' && allWritten(b, s)) ||
+        (['mystery', 'guess'].includes(b.stage) && allVoted(b, s)) ||
+        (b.stage === 'race' && raceComplete(b, s)))
         ? 0
         : Math.max(...b.teams.map((t) => due(b, t)));
     const slot = me.id === party.leaderId ? 0 : 1 + party.players.findIndex((u) => u.id === me.id);
