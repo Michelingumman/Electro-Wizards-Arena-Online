@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { serverNow } from '../lib/firebase';
-import { gameSignal, type Signal } from '../utils/gameSignals';
+import { gameSignal, type Cue, type Signal } from '../utils/gameSignals';
 import type { Party } from '../types/game';
 
 const signals: Record<Signal, { buzz: number[]; notes: number[] }> = {
@@ -51,7 +51,7 @@ function play(ctx: AudioContext, kind: Signal) {
   });
 }
 
-export function useGameFeedback(party: Party, uid: string) {
+export function useGameFeedback(party: Party | undefined, uid: string, event?: Cue) {
   const hasAudio = typeof AudioContext === 'function';
   const hasHaptics = typeof navigator.vibrate === 'function';
   const [sound, setSound] = useState(() => hasAudio && read('sound', false));
@@ -60,10 +60,10 @@ export function useGameFeedback(party: Party, uid: string) {
   const playing = useRef(new Set<HTMLAudioElement>());
   const [failed, setFailed] = useState(false);
   const recent = useRef(new Set<string>());
-  const lastStatus = useRef(party.status);
-  const previousAction = useRef(party.lastAction?.timestamp);
+  const lastStatus = useRef(party?.status);
+  const previousAction = useRef(party?.lastAction?.timestamp);
   const latest = useRef(party);
-  const cue = gameSignal(party, uid, serverNow());
+  const cue = party ? gameSignal(party, uid, serverNow()) : event;
   const kind = cue?.kind,
     key = cue?.key;
 
@@ -109,6 +109,7 @@ export function useGameFeedback(party: Party, uid: string) {
 
   useEffect(() => {
     latest.current = party;
+    if (!party) return;
     if (party.status === 'waiting' || (lastStatus.current === 'finished' && party.status === 'playing'))
       recent.current.clear();
     lastStatus.current = party.status;
@@ -142,7 +143,7 @@ export function useGameFeedback(party: Party, uid: string) {
       if (
         document.hidden ||
         recent.current.has(key) ||
-        gameSignal(latest.current, uid, serverNow())?.key !== key
+        (latest.current && gameSignal(latest.current, uid, serverNow())?.key !== key)
       )
         return;
       recent.current.add(key);

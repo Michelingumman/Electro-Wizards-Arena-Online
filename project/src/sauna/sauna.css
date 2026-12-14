@@ -1,0 +1,511 @@
+.hut {
+  --mode: #ffbf59;
+  --ice: #78f3da;
+  --rule: #424461;
+  margin: auto;
+  width: min(100%, 480px);
+  background: linear-gradient(180deg, #14132e, #191933 51%, #100f26);
+  color: #fff6e3;
+  min-height: calc(100dvh - var(--sat) - var(--sab));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  isolation: isolate;
+}
+.hut-heading,
+.hut-line,
+.hut-players,
+.hut-award,
+.hut nav,
+.hut-tabs,
+.hut-swap,
+.hut-hide,
+.hut small,
+.hut-toasts,
+.hut-view span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hut-heading {
+  padding: 4px 10px 4px 17px;
+  background: #100f26;
+  gap: 2px;
+  border-bottom: 2px solid #3b3654;
+}
+.hut-heading > svg {
+  color: #ff8848;
+  width: 21px;
+}
+.hut-heading b {
+  flex: 1;
+  margin-left: 6px;
+  font: 400 27px/1 var(--display);
+}
+.hut-heading button,
+.hut-line button,
+.hut-photo button {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+}
+.hut button:active:not(:disabled) {
+  translate: 0 2px;
+}
+.hut[aria-busy='true'] button {
+  pointer-events: none;
+}
+.hut button:disabled {
+  opacity: 0.6;
+}
+.hut .fjord {
+  image-rendering: pixelated;
+  display: block;
+  width: 100%;
+  border-bottom: 3px solid #51405a;
+}
+.hut-view {
+  position: relative;
+}
+.hut-view span,
+.hut-toasts {
+  position: absolute;
+  bottom: 10px;
+  left: 14px;
+  padding: 4px 10px;
+  background: #100f26;
+  border: 2px solid #8a4c38;
+  color: var(--mode);
+  font: 400 26px/1 var(--display);
+  box-shadow: 0 3px #090718;
+}
+.hut-toasts {
+  right: 14px;
+  left: auto;
+  min-height: 44px;
+  gap: 1px;
+  font-size: 22px;
+  color: var(--ice);
+  border-color: #318d88;
+}
+.hut-ritual {
+  padding: 10px 12px;
+  border-left: 3px solid #78f3da;
+  background: #23233f;
+}
+.hut-ritual b {
+  font: 400 26px/1.1 var(--display);
+  color: #78f3da;
+}
+.hut-ritual p {
+  margin-top: 6px;
+}
+.hut-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  padding: 22px 19px 36px;
+  text-align: center;
+}
+.hut h1,
+.hut h2,
+.hut h3 {
+  font: 400 36px/0.99 var(--display);
+  text-wrap: balance;
+}
+.hut h1 {
+  font-size: clamp(47px, 15.5vw, 71px);
+  letter-spacing: 0.015em;
+  text-shadow:
+    0 4px #983e4b,
+    0 7px #080718;
+}
+.hut h1 span {
+  color: var(--mode);
+}
+.hut h2 {
+  text-shadow: 0 3px #07061a;
+}
+.hut h3 {
+  font-size: 28px;
+}
+.hut p {
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.hut-start {
+  gap: 17px;
+}
+.hut-start > p {
+  max-width: 36ch;
+  justify-self: center;
+}
+.hut-start form {
+  display: grid;
+  gap: 14px;
+}
+.hut-start label {
+  text-align: left;
+  font-size: 14px;
+  font-weight: 700;
+  display: grid;
+  gap: 6px;
+}
+.hut small {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  justify-content: center;
+  color: var(--ice);
+  font-weight: 800;
+}
+.hut .arena-field {
+  background: #121027;
+  border: 2px solid #575275;
+  height: 48px;
+}
+.hut .arena-field:focus {
+  border-color: var(--ice);
+}
+.hut-dialog {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.hut-dialog > button[role='alert'] {
+  color: #ff9f91;
+  font-weight: 700;
+}
+.hut-dialog .arena-primary,
+.hut-dialog .arena-secondary,
+.hut .arena-secondary,
+.hut .arena-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.hut .arena-primary {
+  background: var(--mode);
+  min-height: 52px;
+  color: #1c1022;
+}
+.hut .arena-secondary {
+  border: 2px solid var(--rule);
+  background: #262542;
+}
+.hut-note,
+.hut p.hut-note {
+  font-size: 13px;
+  color: #c6c5dc;
+  text-align: center;
+  line-height: 1.5;
+}
+.hut-note svg {
+  display: inline;
+  vertical-align: -3px;
+  margin-right: 3px;
+  color: var(--ice);
+}
+.hut-players {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.hut-players span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #272845;
+  border: 1px solid #414767;
+  padding: 7px 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.hut-players .pixel {
+  width: 24px;
+}
+.hut-play {
+  padding-bottom: calc(104px + var(--sab));
+}
+.hut-line {
+  text-align: left;
+}
+.hut-line > h2,
+.hut-line > h3,
+.hut-line > div {
+  flex: 1;
+}
+.hut-line .hut-hide {
+  display: flex;
+  font-size: 14px;
+  color: var(--ice);
+  font-weight: 800;
+  padding-inline: 5px;
+}
+.hut-tabs {
+  gap: 6px;
+}
+.hut-tabs button {
+  min-height: 45px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  color: #c1bcd5;
+  background: #252341;
+  border: 2px solid var(--rule);
+  border-radius: 4px;
+  font: 400 23px/1 var(--display);
+}
+.hut-tabs span {
+  opacity: 0.8;
+  font-size: 16px;
+}
+.hut-tabs button[aria-pressed='true'] {
+  color: var(--ice);
+  border-color: var(--ice);
+  background: #19353f;
+}
+.hut-card {
+  margin: 2px 0 6px;
+  padding: 15px 20px 21px;
+  display: grid;
+  gap: 9px;
+  justify-items: center;
+  background: linear-gradient(135deg, #fff1ce, #ffd898);
+  color: #301931;
+  border: 3px solid #ffd189;
+  box-shadow:
+    inset 0 0 0 3px #e2a35d,
+    0 5px #a35436,
+    0 9px #0e0a21;
+  position: relative;
+  border-radius: 7px;
+}
+.hut-card small {
+  color: #81402a;
+}
+.hut-card .pixel {
+  width: 42px;
+}
+.hut-card h3 {
+  font-size: clamp(25px, 7vw, 32px);
+  line-height: 1.04;
+}
+.hut-swap {
+  justify-self: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: #e3daf8;
+  font-weight: 700;
+}
+.hut nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 480px);
+  padding: 4px 10px calc(5px + var(--sab));
+  background: #100f26f7;
+  border-top: 2px solid var(--rule);
+  z-index: 5;
+}
+.hut nav button {
+  flex: 1;
+  min-height: 60px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  color: #bdb9d3;
+  position: relative;
+  font-size: 12px;
+  font-weight: 800;
+}
+.hut nav button[aria-pressed='true'] {
+  color: var(--mode);
+  background: linear-gradient(180deg, #ffb75012, transparent);
+  box-shadow: inset 0 2px currentColor;
+}
+.hut nav b {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 10px);
+  background: #ff8269;
+  border: 2px solid #100f26;
+  color: #19102f;
+  min-width: 21px;
+  padding-inline: 3px;
+  border-radius: 4px;
+}
+.hut-proof,
+.hut-board {
+  display: grid;
+  gap: 11px;
+  padding: 12px 14px 18px;
+  text-align: left;
+  background: #21203d;
+  border: 2px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 4px #0c081c;
+}
+.hut-proof .hut-line {
+  gap: 1px;
+}
+.hut-proof button[aria-pressed='true'],
+.hut-award {
+  color: #ff9f91;
+}
+.hut-proof small {
+  justify-content: flex-start;
+  letter-spacing: 0.09em;
+}
+.hut-clue {
+  padding: 14px 15px;
+  background: #fff0d4;
+  color: #29182d;
+  font: 400 26px/1.05 var(--display);
+  box-shadow: 0 3px #c28463;
+  rotate: -0.6deg;
+  margin-bottom: 5px;
+}
+.hut-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  background: #15142e;
+  border: 2px solid #555576;
+  padding: 9px 10px;
+  font-size: 14px;
+  min-height: 52px;
+  text-align: left;
+  font-weight: 650;
+}
+.hut-option b {
+  color: var(--ice);
+  font: 400 25px/1 var(--display);
+}
+.hut-photo {
+  position: relative;
+}
+.hut-photo button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: #100e27cc;
+}
+.hut-photo img,
+.hut-evidence {
+  display: block;
+  width: 100%;
+  max-height: 37dvh;
+  object-fit: contain;
+  background: #0e0d1f;
+  border-radius: 2px;
+}
+.hut-proof b,
+.hut-board b {
+  color: var(--mode);
+}
+.hut-board .hut-line {
+  padding: 8px 0;
+  gap: 13px;
+}
+.hut-board .hut-line + .hut-line {
+  border-top: 1px solid var(--rule);
+}
+.hut-board span {
+  color: #c6c1dc;
+  font-size: 13px;
+}
+.hut-board .pixel {
+  width: 30px;
+}
+.hut-award {
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+.hut > button[role='alert'] {
+  position: fixed;
+  top: calc(8px + var(--sat));
+  width: min(96%, 440px);
+  padding: 15px;
+  z-index: 30;
+  background: #912944;
+  color: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hut-card,
+  .hut-proof {
+    animation: hut-draw 0.3s ease-out both;
+  }
+  @keyframes hut-draw {
+    from {
+      transform: translateY(12px) rotate(2deg);
+      opacity: 0;
+    }
+  }
+  .hut-card .pixel {
+    animation: hover-sprite 2s steps(6) infinite;
+  }
+}
+@media (max-height: 745px) {
+  .hut-panel {
+    gap: 10px;
+    padding-top: 12px;
+  }
+  .hut-view .fjord {
+    max-height: 132px;
+    object-fit: cover;
+    object-position: 50% 62%;
+  }
+  .hut-card {
+    padding: 12px 14px 16px;
+    gap: 6px;
+  }
+  .hut-card .pixel {
+    width: 31px;
+  }
+  .hut nav button {
+    min-height: 50px;
+  }
+  .hut h1 {
+    font-size: 51px;
+  }
+  .hut h2 {
+    font-size: 30px;
+  }
+  .hut-start form {
+    gap: 9px;
+  }
+}
+@media (max-height: 665px) {
+  .hut-view .fjord {
+    max-height: 103px;
+  }
+  .hut-play {
+    gap: 8px;
+    padding-top: 5px;
+  }
+  .hut-heading {
+    padding-block: 0;
+  }
+  .hut-card h3 {
+    font-size: 23px;
+  }
+}
+@media (max-width: 355px) {
+  .hut-start,
+  .hut-play {
+    padding-inline: 13px;
+  }
+  .hut-tabs button {
+    font-size: 20px;
+  }
+  .hut-heading b {
+    font-size: 23px;
+  }
+}

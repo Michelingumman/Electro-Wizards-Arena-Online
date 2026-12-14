@@ -5,6 +5,7 @@ import { Home } from './pages/Home';
 import { initServerTimeOffset } from './lib/firebase';
 
 const Game = lazy(() => import('./pages/Game').then(module => ({ default: module.Game })));
+const Sauna = lazy(() => import('./sauna/Sauna'));
 
 function App() {
   useEffect(() => {
@@ -19,6 +20,7 @@ function App() {
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/game/:partyId" element={<Game />} />
+              <Route path="/bastuligan" element={<Sauna />} />
               <Route path="/pubderbyt" element={<Navigate replace to="/?spel=gissa" />} />
             </Routes>
           </Suspense>
