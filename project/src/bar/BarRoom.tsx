@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { readVotes } from './ballots';
 import { allVoted, raceComplete, REVEAL_MS, serving, VOTE_SECONDS } from './engine';
 import { RaceResults, TapRace } from './TapRace';
+import { TableToast } from './TableToast';
+import { usePersonalTab } from './usePersonalTab';
 import { barPrompt } from '../utils/gameSignals';
 import { Copy, Check, PencilLine, Crown, Hourglass, ChevronRight } from 'lucide-react';
 import { Button } from '../components/ui/Button';
@@ -182,7 +184,7 @@ function Scores({ party, b, i }: GameProps) {
   const teams = party.seating!.teams;
   const max = Math.max(20, ...b.teams.map((team) => team.score));
   return (
-    <div className="bar-scores" aria-label="Big Chug">
+    <div className="bar-scores" aria-label="Lagställning">
       {teams.map((team, n) => {
         const t = b.teams[n];
         return (
@@ -468,7 +470,7 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
   );
 }
 
-function Receipt({ party: p, b, send, me }: GameProps) {
+function Receipt({ party: p, b, send, me, confirmed }: GameProps & { confirmed: number }) {
   const host = p.leaderId === me.id,
     teams = p.seating!.teams;
   const best = Math.max(...b.teams.map((t) => t.score));
@@ -495,6 +497,11 @@ function Receipt({ party: p, b, send, me }: GameProps) {
             <b>{sips(b.teams[i].score)}</b>
           </div>
         ))}
+        <hr />
+        <div className="bar-row" data-testid="personal-tab">
+          <span>Du har bekräftat</span>
+          <b>{sips(confirmed)}</b>
+        </div>
         <hr />
         {awards.map(([name, field]) => {
           const top = Math.max(...p.players.map((u) => b.stats[u.id][field]));
@@ -603,18 +610,28 @@ function QuestionResult({ party: p, b, i }: GameProps) {
 }
 function Reveal(props: GameProps) {
   const { b, party, me, send, now, i } = props;
+  const tab = usePersonalTab(b, me.id);
+  const toast = final(b)
+    ? 'För vinnarna!'
+    : kind(b) === 'active'
+      ? 'För ' + who(party, b.teams[i].captain) + '!'
+      : b.teams[i].times
+        ? 'För laget!'
+        : null;
   const delay = Math.max(0, Math.ceil((b.since + REVEAL_MS - now) / 1000));
   return (
     <>
       {b.teams[i].times ? <RaceResults {...props} /> : <QuestionResult {...props} />}
+      {toast && <TableToast line={toast} tab={tab} />}
       {final(b) ? (
-        <Receipt {...props} />
+        <Receipt {...props} confirmed={tab.total} />
       ) : (
         <>
           <small>Härnäst · {rounds[b.round + 1].title}</small>
           {me.id === party.leaderId || now - b.since > 45000 ? (
             <Button disabled={delay > 0} onClick={() => send({ type: 'next' })} aria-label="Nästa runda">
-              {delay > 0 ? 'Nästa runda om ' + delay + ' s' : 'Nästa runda'} <ChevronRight size={20} />
+              {delay > 0 && !toast ? 'Nästa runda om ' + delay + ' s' : 'Nästa runda'}{' '}
+              <ChevronRight size={20} />
             </Button>
           ) : (
             <Wait text="Värden går vidare" />

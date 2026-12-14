@@ -1,5 +1,4 @@
 // Times in hundredths of a second, matching the display on every phone.
-export const TAPS = 16;
 export const TARGET = 300;
 export const LIMIT = 1500;
 export const WINDOW_MS = 90000;

@@ -11,7 +11,7 @@ export const modes = [
   { id: 'derby', title: 'Gissa gänget',
     description: 'Gissa hur många som svarar ja' },
   { id: 'bar', title: 'Bar mot bar',
-    description: 'Big Chug, drinkgåtor och bluffar i lag' },
+    description: 'Bordsskålar, drinkgåtor och bluffar i lag' },
 ] as const;
 
 export const roomLimit = (mode?: GameMode) => mode === 'derby' || mode === 'bar' ? 30 : GAME_CONFIG.MAX_PLAYERS;

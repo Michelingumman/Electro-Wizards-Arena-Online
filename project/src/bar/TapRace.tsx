@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { Play, Square, Timer } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import type { Party } from '../types/game';
 import { due, kind, token, type Bar } from './engine';
-import { LIMIT, TAPS, TARGET, seconds, raceTotals } from './race';
+import { LIMIT, TARGET, seconds, raceTotals } from './race';
 import type { SendAction } from './room';
 
-type Attempt = { start: number; taps: number; result?: number };
+type Attempt = { start: number; result?: number };
 const time = () => performance.timeOrigin + performance.now();
 const elapsed = (start: number) => Math.min(LIMIT, Math.max(1, Math.round((time() - start) / 10)));
 function restore(key: string): Attempt | null {
@@ -37,7 +38,6 @@ export function TapRace({
   const [clock, setClock] = useState(0);
   const own = b.teams[i].times![me.id];
   const result = own ?? attempt?.result;
-  const taps = attempt?.taps ?? (own !== undefined && own < LIMIT ? TAPS : 0);
   const left = Math.ceil((due(b, b.teams[i]) - now) / 1000);
   const pending = useRef(false);
   const save = (next: Attempt) => {
@@ -55,13 +55,13 @@ export function TapRace({
   // The stopwatch never waits for a Firestore round trip. Only send the finish.
   const tap = () => {
     if (result !== undefined || left <= 0) return;
-    const start = attempt?.start ?? time();
-    const next = taps + 1;
-    if (next === (pour ? 2 : TAPS)) {
-      const value = elapsed(start);
-      save({ start, taps: next, result: value });
-      submit(value);
-    } else save({ start, taps: next });
+    if (!attempt) {
+      save({ start: time() });
+      return;
+    }
+    const value = elapsed(attempt.start);
+    save({ start: attempt.start, result: value });
+    submit(value);
   };
   const start = attempt?.start;
   useEffect(() => {
@@ -79,27 +79,25 @@ export function TapRace({
   }, [own, key]);
   useEffect(() => {
     if (start && clock >= LIMIT && !pending.current && result === undefined && left > 0) {
-      save({ start, taps, result: LIMIT });
+      save({ start, result: LIMIT });
       submit(LIMIT);
     }
   });
   const hidden = pour && clock >= TARGET / 2 && result === undefined;
-  const fill = pour
-    ? Math.min((result ?? Math.min(clock, TARGET / 2)) / TARGET, 1)
-    : result
-      ? 0
-      : 1 - taps / TAPS;
-  const action = pour ? (start ? 'Stäng kranen' : 'Öppna kranen') : start ? 'Tryck!' : 'Töm glaset';
+  const fill = Math.min((result ?? Math.min(clock, TARGET / 2)) / TARGET, 1);
+  const action = pour ? (start ? 'Stäng kranen' : 'Öppna kranen') : start ? 'Stopp' : 'Start';
+  const player = party.players.find((person) => person.id === me.id)?.name;
   return (
     <div className="bar-race">
-      <h2>{pour ? 'Pricka ' + seconds(TARGET) : 'Töm ditt pixelglas'}</h2>
+      <h2>{pour ? 'Pricka ' + seconds(TARGET) : player + ' · Vänd och fånga'}</h2>
       <p>
         {pour
           ? 'Tryck för att börja och igen för att stoppa. Klockan försvinner halvvägs.'
-          : TAPS + ' snabba tryck på glaset. Första trycket startar klockan.'}
+          : 'Vänd ett ölunderlägg i luften och fånga det. En kompis tar tid på din mobil.'}
       </p>
       <button
         className="bar-tap"
+        data-running={!pour && !!start && result === undefined}
         disabled={result !== undefined || left <= 0}
         onClick={tap}
         aria-label={result === undefined ? action : 'Din tid ' + seconds(result)}
@@ -108,13 +106,35 @@ export function TapRace({
         }}
       >
         <span className="bar-stopwatch">{hidden ? '?,?? s' : seconds(result ?? clock)}</span>
-        <span className="bar-pint" aria-hidden="true">
-          <i style={{ height: fill * 100 + '%' }}>
-            <em />
-          </i>
-        </span>
+        {pour ? (
+          <span className="bar-pint" aria-hidden="true">
+            <i style={{ height: fill * 100 + '%' }}>
+              <em />
+            </i>
+          </span>
+        ) : (
+          <span className="bar-watch" aria-hidden="true">
+            {result !== undefined ? (
+              <Timer />
+            ) : start ? (
+              <Square fill="currentColor" />
+            ) : (
+              <Play fill="currentColor" />
+            )}
+          </span>
+        )}
         <strong>{result !== undefined ? (result === LIMIT ? 'Tiden ute' : 'I mål!') : action}</strong>
-        <span>{pour ? (hidden ? 'Gå på känsla!' : 'Mål · ' + seconds(TARGET)) : taps + ' / ' + TAPS}</span>
+        <span>
+          {pour
+            ? hidden
+              ? 'Gå på känsla!'
+              : 'Mål · ' + seconds(TARGET)
+            : result !== undefined
+              ? 'Din tid'
+              : start
+                ? 'Stoppa vid fångst'
+                : 'Starta vid kastet'}
+        </span>
       </button>
       {own === undefined && result !== undefined && left > 0 && (
         <Button onClick={() => submit(result)}>Skicka tiden igen</Button>
@@ -136,8 +156,7 @@ export function TapRace({
         })}
       </div>
       <small>
-        {pour ? 'Minst tidsfel vinner 4 klunkar' : 'Snabbaste laget vinner 3 klunkar'} · {Math.max(0, left)} s
-        kvar
+        {pour ? 'Minst tidsfel vinner 4 klunkar' : 'Lägst lagtid vinner'} · {Math.max(0, left)} s kvar
       </small>
     </div>
   );

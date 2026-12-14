@@ -6,7 +6,7 @@ import { canPlay, type Setup, type Member } from './teams';
 
 export const rounds = [
   { title: 'Gissa drinken', kind: 'common' },
-  { title: 'Big Chug', kind: 'chug' },
+  { title: 'Vänd & fånga', kind: 'flip' },
   { title: 'Vem i baren?', kind: 'who' },
   { title: 'Bartenderns val', kind: 'quiz' },
   { title: 'Snacka runt', kind: 'active' },
@@ -88,7 +88,7 @@ export const target = (b: Bar, i: number) => (i + 1 + (b.round % (b.teams.length
 export const source = (b: Bar, i: number) =>
   (i + b.teams.length - 1 - (b.round % (b.teams.length - 1))) % b.teams.length;
 export const serving = (b: Bar) => kind(b) === 'who' || kind(b) === 'count';
-export const race = (b: Bar) => kind(b) === 'chug' || kind(b) === 'pour';
+export const race = (b: Bar) => kind(b) === 'flip' || kind(b) === 'pour';
 export const answerer = (t: Pub) => (t.attacks.includes('solo') && t.solo ? t.solo : t.captain);
 export const voted = (t: Pub, id: string) => Object.hasOwnProperty.call(t.votes, id);
 export const voteTime = (b: Bar, t: Pub) =>
@@ -132,7 +132,7 @@ function initialize(b: Bar, s: Setup, now: number) {
   b.stage = race(b) ? 'race' : 'serve';
   b.since = now;
   const shared = k === 'common' ? standard(bank[draw(b)]) : null;
-  const captainTurn = rounds.slice(0, b.round).filter((r) => r.kind !== 'chug' && r.kind !== 'pour').length;
+  const captainTurn = rounds.slice(0, b.round).filter((r) => r.kind !== 'flip' && r.kind !== 'pour').length;
   const pool = shuffle(
     Array.from(
       { length: k === 'who' ? who.length : k === 'count' ? howMany.length : challenges.length },

@@ -15,7 +15,7 @@ Rätt svar ger 2 klunkar. Kaptenen kan spela ett kort eller gå direkt till frå
 | Runda | Vad ni gör |
 | --- | --- |
 | 1. Gissa drinken | Lös samma gåta om en dryck. |
-| 2. Big Chug | Tryck 16 gånger på pixelglaset. Första trycket startar klockan, sista stoppar den. Lägst sammanlagd tid vinner 3 klunkar. |
+| 2. Vänd & fånga | Vänd ett ölunderlägg i luften och fånga det. En kompis trycker Start på din mobil vid kastet och Stopp vid fångsten. Lägst sammanlagd tid ger 3 klunkar i lagets glas. |
 | 3. Vem i baren? | Rösta om ert eget lag. Rivalerna gissar vem som fick flest röster. Alla delade förstaplatser godkänns. |
 | 4. Bartenderns val | Servera en av tre frågor till en rival. Lägg till ett eget felaktigt svar som ger 1 extra klunk om rivalen väljer det. |
 | 5. Snacka runt | Välj ett ord åt en annan bar. Deras kapten har 40 sekunder på sig att beskriva det högt utan att säga själva ordet eller de tre tabuorden. |
@@ -24,6 +24,12 @@ Rätt svar ger 2 klunkar. Kaptenen kan spela ett kort eller gå direkt till frå
 | 8. Perfekta tappen | Öppna kranen och stäng den efter exakt 3,00 sekunder. Klockan döljs halvvägs. Minst sammanlagt tidsfel vinner 4 klunkar. |
 
 I runda 3, 5 och 7 avgör rösterna direkt. I båda tidstävlingarna har alla 90 sekunder på sig att genomföra sitt försök. Klockan på den egna mobilen mäter tiden och sparar försökets start vid omladdning. Ett uteblivet resultat räknas som 15,00 sekunder. Lag med olika antal spelare jämförs på snitt per spelare. Övriga lag med minst en målgång får 1 klunk. Lag utan målgång får 0.
+
+## Bordsskålar
+
+Efter runda 2 skålar ni för laget, efter runda 5 för den som beskrev ordet och efter finalen för vinnarna. Tryck på **Bekräfta · 1 klunk** efter skålen. Tryck på **Ångra** om du råkade trycka fel.
+
+Lagets glas visar ställningen. Dina egna bekräftelser står separat på slutnotan. De sparas i den öppna fliken på din mobil och följer med vid omladdning. En ny match får en ny nota. Skålarna går utan tidtagning och påverkar inte lagets resultat.
 
 **Din tur** visas när du behöver göra något. Öppna kugghjulet uppe till höger för att ställa in ljud och vibration eller lämna rummet. Valen sparas i din webbläsare och gäller alla fem spel. En kort puls markerar din tur, en dubbelpuls en utmaning och tre pulser ett resultat. [Safari på iPhone saknar stöd för Vibration API](https://caniuse.com/vibration). Där finns turmarkeringen och ljudsignalerna.
 

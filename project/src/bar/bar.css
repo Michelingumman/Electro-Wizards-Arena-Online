@@ -658,6 +658,51 @@
   box-shadow: 0 3px #0e0b21;
   animation: bar-pop 0.4s ease-out;
 }
+.bar-toast {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  background: #261b42;
+  border: 2px solid #625083;
+}
+.bar-toast .pixel {
+  width: 35px;
+}
+.bar-toast h3 {
+  font: 400 24px/1 var(--display);
+  color: var(--team);
+}
+.bar-toast span {
+  font-size: 13px;
+}
+.bar-toast button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  color: #171228;
+  background: var(--mode);
+  border: 2px solid var(--mode);
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.bar-toast button[aria-pressed='true'] {
+  color: var(--team);
+}
+@media (max-width: 400px) {
+  .bar-toast {
+    grid-template-columns: auto 1fr;
+    gap: 7px;
+  }
+  .bar-toast button {
+    grid-column: 1 / -1;
+  }
+}
 .bar-race {
   display: grid;
   gap: 12px;
@@ -685,6 +730,39 @@
 }
 .bar-tap:active {
   background: #473261;
+}
+.bar-watch {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  background: var(--team);
+  color: #181231;
+  box-shadow:
+    inset 0 4px #fff5,
+    inset 0 -5px #12102f40,
+    0 4px #100f28;
+  border-radius: 50%;
+  margin: 8px;
+}
+.bar-watch svg {
+  width: 31px;
+  height: 31px;
+}
+.bar-tap:has(.bar-watch) {
+  color: var(--team);
+  border-color: var(--team);
+}
+.bar-tap:has(.bar-watch) .bar-stopwatch {
+  font-size: clamp(36px, 10vw, 50px);
+}
+.bar-tap[data-running='true'] {
+  color: #ffa193;
+  border-color: #ffa193;
+}
+.bar-tap[data-running='true'] .bar-watch {
+  background: #ffa193;
+  animation: bar-pulse 0.65s ease infinite alternate;
 }
 .bar-tap:disabled {
   opacity: 1;
