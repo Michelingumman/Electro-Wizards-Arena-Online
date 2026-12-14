@@ -14,7 +14,7 @@ function roomRules(party: Party) {
       'På quiz har ni 25 sekunder att gissa själva och 30 att snacka ihop er. Kaptenen låser och byts varje runda. Spela kort för att ändra oddsen. Ni har två försvar.',
       'På personfrågor röstar ni om er själva. Rivalen gissar resultatet. I Snacka runt beskriver kaptenen ordet utan att säga det eller de tre förbjudna orden.',
       'När rösterna avgör vinner flest röster. Vid lika gäller det översta av de delade svaren.',
-      'I Vänd & fånga tar en kompis tid på din mobil. Snabbaste laget får 3 klunkar i lagets glas. I finalen får laget med minst tidsfel 4. Övriga lag med ett resultat får 1. Vid olika lagstorlek jämförs snittet.',
+      'I Snapsramsan tar en kompis tid på din mobil från första ordet till ”Skål!”. Snabbaste laget får 3 klunkar i lagets glas. I finalen får laget med minst tidsfel 4. Övriga lag med ett resultat får 1. Vid olika lagstorlek jämförs snittet.',
       'Bordsskål efter runda 2, 5 och 8. Bekräfta en klunk på din mobil efter skålen. Din egen nota är separat från lagets glas.',
     ],
   };

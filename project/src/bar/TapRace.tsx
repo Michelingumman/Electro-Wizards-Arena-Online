@@ -3,7 +3,8 @@ import { Play, Square, Timer } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import type { Party } from '../types/game';
 import { due, kind, token, type Bar } from './engine';
-import { LIMIT, TARGET, seconds, raceTotals } from './race';
+import { CHANT_MIN, LIMIT, TARGET, seconds, raceTotals } from './race';
+import { chants } from './social';
 import type { SendAction } from './room';
 
 type Attempt = { start: number; result?: number };
@@ -60,6 +61,7 @@ export function TapRace({
       return;
     }
     const value = elapsed(attempt.start);
+    if (!pour && value < CHANT_MIN) return;
     save({ start: attempt.start, result: value });
     submit(value);
   };
@@ -89,16 +91,21 @@ export function TapRace({
   const player = party.players.find((person) => person.id === me.id)?.name;
   return (
     <div className="bar-race">
-      <h2>{pour ? 'Pricka ' + seconds(TARGET) : player + ' · Vänd och fånga'}</h2>
-      <p>
-        {pour
-          ? 'Tryck för att börja och igen för att stoppa. Klockan försvinner halvvägs.'
-          : 'Vänd ett ölunderlägg i luften och fånga det. En kompis tar tid på din mobil.'}
-      </p>
+      {pour ? (
+        <>
+          <h2>Pricka {seconds(TARGET)}</h2>
+          <p>Tryck för att börja och igen för att stoppa. Klockan försvinner halvvägs.</p>
+        </>
+      ) : (
+        <>
+          <p>{player} läser högt. En kompis tar tid. Fel ord? Börja om med klockan igång.</p>
+          <h2 className="bar-chant">{b.chant ?? chants[0]}</h2>
+        </>
+      )}
       <button
         className="bar-tap"
         data-running={!pour && !!start && result === undefined}
-        disabled={result !== undefined || left <= 0}
+        disabled={result !== undefined || left <= 0 || (!pour && !!start && clock < CHANT_MIN)}
         onClick={tap}
         aria-label={result === undefined ? action : 'Din tid ' + seconds(result)}
         onKeyDown={(e) => {
@@ -132,8 +139,8 @@ export function TapRace({
             : result !== undefined
               ? 'Din tid'
               : start
-                ? 'Stoppa vid fångst'
-                : 'Starta vid kastet'}
+                ? 'Stoppa vid ”Skål!”'
+                : 'Starta vid första ordet'}
         </span>
       </button>
       {own === undefined && result !== undefined && left > 0 && (

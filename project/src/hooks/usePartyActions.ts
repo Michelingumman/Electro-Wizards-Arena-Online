@@ -77,7 +77,7 @@ export function usePartyActions() {
     throw new Error('Alla rumskoder är upptagna. Försök igen om en stund.');
   }, []);
 
-  const joinParty = useCallback(async (code: string, player: Identity, inviteId?: string | null) => {
+  const joinParty = useCallback(async (code: string, player: Identity, inviteId?: string | null, barAccepted = false) => {
     if (!isRoomCode(code)) throw new Error('Skriv två siffror.');
     const ref = doc(db, 'parties', 'room-' + code);
     return runTransaction(db, async tx => {
@@ -93,6 +93,8 @@ export function usePartyActions() {
       if (party.players.some(p => p.name.trim().toLowerCase() === player.name.toLowerCase())) {
         throw new Error('Namnet är upptaget. Välj ett annat smeknamn.');
       }
+      // Return before seating a guest. Recheck the invitation and capacity on acceptance.
+      if (party.gameMode === 'bar' && !barAccepted) return { ...room, confirmBar: true };
       const joined = createPlayer(player, party.gameMode ?? 'classic', false, party.settings);
       const seating = party.seating;
       if (seating) seat(seating, joined.id);

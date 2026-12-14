@@ -4,6 +4,8 @@
 
 [Öppna spelet](https://game.adammichelin.dev/?spel=bar) på varsin mobil. En person skapar rummet och delar länken eller de två siffrorna. Värden väljer 2–6 barer. Ni behöver minst två personer i varje och kan vara upp till 30 totalt.
 
+Tryck på **Jag tar risken** när kårens finstilta dyker upp. Om du backar tar du ingen plats i rummet. Vid omladdning eller revansch går du direkt tillbaka till spelet.
+
 Tryck var som helst på ett annat lags ruta för att byta lag. Under **Ändra** väljer ni namn, färg och maskot. Om värden ändrar antalet lag fördelas alla på nytt.
 
 ## Så vinner ni
@@ -15,7 +17,7 @@ Rätt svar ger 2 klunkar. Kaptenen kan spela ett kort eller gå direkt till frå
 | Runda | Vad ni gör |
 | --- | --- |
 | 1. Gissa drinken | Lös samma gåta om en dryck. |
-| 2. Vänd & fånga | Vänd ett ölunderlägg i luften och fånga det. En kompis trycker Start på din mobil vid kastet och Stopp vid fångsten. Lägst sammanlagd tid ger 3 klunkar i lagets glas. |
+| 2. Snapsramsan | Alla får samma tungvrickare. Läs högt medan en kompis trycker Start på din mobil vid första ordet och Stopp vid ”Skål!”. Vid felsägning börjar du om med klockan igång. Stoppknappen är spärrad första sekunden för att undvika dubbeltryck. Lägst sammanlagd tid ger 3 klunkar i lagets glas. |
 | 3. Vem i baren? | Rösta om ert eget lag. Rivalerna gissar vem som fick flest röster. Alla delade förstaplatser godkänns. |
 | 4. Bartenderns val | Servera en av tre frågor till en rival. Lägg till ett eget felaktigt svar som ger 1 extra klunk om rivalen väljer det. |
 | 5. Snacka runt | Välj ett ord åt en annan bar. Deras kapten har 40 sekunder på sig att beskriva det högt utan att säga själva ordet eller de tre tabuorden. |
@@ -27,7 +29,11 @@ I runda 3, 5 och 7 avgör rösterna direkt. I båda tidstävlingarna har alla 90
 
 ## Bordsskålar
 
-Efter runda 2 skålar ni för laget, efter runda 5 för den som beskrev ordet och efter finalen för vinnarna. Tryck på **Bekräfta · 1 klunk** efter skålen. Tryck på **Ångra** om du råkade trycka fel.
+* Efter runda 2 leder värden **CSN-skålen**. Värden ropar ”För bidraget!” och alla svarar ”Och för lånet!”.
+* Efter runda 5 blir det **Nachspiel i Oslo**. Varje kapten skålar för sitt lag på norska. Laget härmar dialekten.
+* Efter finalen leder vinnarna **Segerskålen**. Hela bordet sjunger lagnamnet som en fotbollsklack.
+
+Tryck på **Bekräfta · 1 klunk** efter skålen. Tryck på **Ångra** om du råkade trycka fel.
 
 Lagets glas visar ställningen. Dina egna bekräftelser står separat på slutnotan. De sparas i den öppna fliken på din mobil och följer med vid omladdning. En ny match får en ny nota. Skålarna går utan tidtagning och påverkar inte lagets resultat.
 
@@ -41,7 +47,7 @@ Använd smeknamn. Rumskoder och dolda vyer är inga sekretesskydd. Firestore-reg
 
 ## Innehåll och test
 
-[Frågebanken](../src/bar/bank.ts) har 38 dryckesgåtor och 20 frågor om uteliv, lekar och musik. Ett serverat svar återkommer inte som facit i samma match. [Sociala rundor](../src/bar/social.ts) innehåller 60 vem-frågor, 40 hur-många-frågor och 50 ord med sju möjliga tabuord. [Kortleken](../src/bar/cards.ts) innehåller 20 specialkort.
+[Frågebanken](../src/bar/bank.ts) har 38 dryckesgåtor och 20 frågor om uteliv, lekar och musik. Ett serverat svar återkommer inte som facit i samma match. [Sociala rundor](../src/bar/social.ts) innehåller 8 snapsramsor, 60 vem-frågor, 40 hur-många-frågor och 50 ord med sju möjliga tabuord. [Kortleken](../src/bar/cards.ts) innehåller 20 specialkort.
 
 Installera WebKit med `npx playwright install webkit` i project och kör `npm test`. [Mobiltestet](../tests/bar.spec.ts) kör hela matchen med fyra webbläsarsessioner. [Belastningstestet](../tests/barLoad.spec.ts) skickar röster och tider från 30 separata klienter till den lokala emulatorn. En livekväll med 30 spelare återstår att prova.
 

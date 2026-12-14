@@ -1,12 +1,12 @@
-import { LIMIT, WINDOW_MS, rankRace, raceTotals, type Times } from './race';
+import { CHANT_MIN, LIMIT, WINDOW_MS, rankRace, raceTotals, type Times } from './race';
 import { bank, type Fact } from './bank';
-import { who, howMany, challenges } from './social';
+import { who, howMany, challenges, chants } from './social';
 import { type Power, cards, deal, isAttack, pick, shuffle } from './cards';
 import { canPlay, type Setup, type Member } from './teams';
 
 export const rounds = [
   { title: 'Gissa drinken', kind: 'common' },
-  { title: 'Vänd & fånga', kind: 'flip' },
+  { title: 'Snapsramsan', kind: 'chant' },
   { title: 'Vem i baren?', kind: 'who' },
   { title: 'Bartenderns val', kind: 'quiz' },
   { title: 'Snacka runt', kind: 'active' },
@@ -69,6 +69,7 @@ type Pub = {
 };
 export type Bar = {
   id: string;
+  chant: string;
   round: number;
   stage: Stage;
   since: number;
@@ -88,7 +89,7 @@ export const target = (b: Bar, i: number) => (i + 1 + (b.round % (b.teams.length
 export const source = (b: Bar, i: number) =>
   (i + b.teams.length - 1 - (b.round % (b.teams.length - 1))) % b.teams.length;
 export const serving = (b: Bar) => kind(b) === 'who' || kind(b) === 'count';
-export const race = (b: Bar) => kind(b) === 'flip' || kind(b) === 'pour';
+export const race = (b: Bar) => kind(b) === 'chant' || kind(b) === 'pour';
 export const answerer = (t: Pub) => (t.attacks.includes('solo') && t.solo ? t.solo : t.captain);
 export const voted = (t: Pub, id: string) => Object.hasOwnProperty.call(t.votes, id);
 export const voteTime = (b: Bar, t: Pub) =>
@@ -132,7 +133,7 @@ function initialize(b: Bar, s: Setup, now: number) {
   b.stage = race(b) ? 'race' : 'serve';
   b.since = now;
   const shared = k === 'common' ? standard(bank[draw(b)]) : null;
-  const captainTurn = rounds.slice(0, b.round).filter((r) => r.kind !== 'flip' && r.kind !== 'pour').length;
+  const captainTurn = rounds.slice(0, b.round).filter((r) => r.kind !== 'chant' && r.kind !== 'pour').length;
   const pool = shuffle(
     Array.from(
       { length: k === 'who' ? who.length : k === 'count' ? howMany.length : challenges.length },
@@ -163,6 +164,7 @@ export function startBar(s: Setup, now: number): Bar {
   if (!canPlay(s)) return invalid('Minst två i varje bar.');
   const b: Bar = {
     id: crypto.randomUUID(),
+    chant: pick(chants),
     round: 0,
     stage: 'serve',
     since: now,
@@ -350,7 +352,7 @@ export function validTime(b: Bar, t: Pub, uid: string, value: number, at: number
     at >= b.since &&
     at < due(b, t) &&
     Number.isInteger(value) &&
-    value >= 1 &&
+    value >= (kind(b) === 'chant' ? CHANT_MIN : 1) &&
     value <= LIMIT
   );
 }

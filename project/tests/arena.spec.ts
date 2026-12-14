@@ -24,11 +24,13 @@ async function room(host: Page, browser: Browser, mode: string) {
   await open(host, '/', 'Mira');
   await button(host, new RegExp(mode)).click();
   await button(host, 'Skapa spelrum').click();
+  if (mode === 'Bar mot bar') await button(host, 'Jag tar risken').click();
   const code = await host.getByTestId('room-code').innerText();
   expect(code).toMatch(/^\d{2}$/);
   const guest = await browser.newPage({ viewport: { width: 360, height: 680 } });
   await open(guest, '/?kod=' + code, 'Noel');
   await button(guest, 'Gå med i rummet').click();
+  if (mode === 'Bar mot bar') await button(guest, 'Jag tar risken').click();
   await expect(host.getByText('Noel')).toBeVisible();
   const ref = doc(db, 'parties', 'room-' + code);
   const state = async () => (await getDoc(ref)).data() as Party;
@@ -202,6 +204,24 @@ test('Afterski – six players see the actual roulette targets, capped refill an
   await Promise.all([guest, ...extra].map(p => p.close()));
 });
 
+test('Bar – a code reused during the welcome cannot seat a guest in the wrong room', async ({ page, browser }) => {
+  await open(page, '/?spel=bar', 'Ada');
+  await button(page, 'Skapa spelrum').click();
+  await button(page, 'Jag tar risken').click();
+  const code = await page.getByTestId('room-code').innerText();
+  const ref = doc(db, 'parties', 'room-' + code);
+  const guest = await browser.newPage();
+  await open(guest, '/?kod=' + code, 'Lou');
+  await button(guest, 'Gå med i rummet').click();
+  await expect(button(guest, 'Jag tar risken')).toBeVisible();
+  await expect(page.getByText('1 av 30 inne')).toBeVisible();
+  await updateDoc(ref, { inviteId: 'another-party' });
+  await button(guest, 'Jag tar risken').click();
+  await expect(guest.getByRole('alert')).toContainText('gått ut');
+  expect((await getDoc(ref)).data()?.players).toHaveLength(1);
+  await guest.close();
+});
+
 test('Bar – six small phones, boost and sabotage, the deciding point is explained', async ({page, browser}) => {
   const { guest, code, ref, state } = await room(page, browser, 'Bar mot bar');
   const phones = [page, guest];
@@ -210,6 +230,7 @@ test('Bar – six small phones, boost and sabotage, the deciding point is explai
     phones.push(p);
     await open(p, '/?kod=' + code, name);
     await button(p, 'Gå med i rummet').click();
+    await button(p, 'Jag tar risken').click();
     await expect(p.getByTestId('room-code')).toHaveText(code);
   }
   await expect(page.getByText('6 av 30 inne')).toBeVisible();

@@ -2,13 +2,15 @@ import { Check, Undo2 } from 'lucide-react';
 import { Pixel } from '../components/ui/Pixel';
 import type { usePersonalTab } from './usePersonalTab';
 
-export function TableToast({ line, tab }: { line: string; tab: ReturnType<typeof usePersonalTab> }) {
+type Props = { title: string; line: string; tab: ReturnType<typeof usePersonalTab> };
+
+export function TableToast({ title, line, tab }: Props) {
   return (
     <section className="bar-toast" aria-label="Bordsskål">
       <Pixel name="can-cup" />
       <div>
-        <h3>{line}</h3>
-        <span aria-live="polite">{tab.checked ? '1 klunk på din nota' : 'Skåla vid bordet'}</span>
+        <h3>{title}</h3>
+        <p>{line}</p>
       </div>
       <button
         onClick={tab.toggle}
@@ -17,7 +19,7 @@ export function TableToast({ line, tab }: { line: string; tab: ReturnType<typeof
       >
         {tab.checked ? (
           <>
-            <Undo2 size={16} /> Ångra
+            <Undo2 size={16} /> 1 klunk på notan · Ångra
           </>
         ) : (
           <>

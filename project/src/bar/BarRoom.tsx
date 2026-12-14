@@ -470,11 +470,14 @@ function Answer({ party: p, b, i, me, send, now }: GameProps) {
   );
 }
 
+function winningNames(p: Party, b: Bar) {
+  const best = Math.max(...b.teams.map((t) => t.score));
+  return p.seating!.teams.filter((_, idx) => b.teams[idx].score === best).map((t) => t.name);
+}
 function Receipt({ party: p, b, send, me, confirmed }: GameProps & { confirmed: number }) {
   const host = p.leaderId === me.id,
     teams = p.seating!.teams;
-  const best = Math.max(...b.teams.map((t) => t.score));
-  const winners = teams.filter((_, idx) => b.teams[idx].score === best);
+  const winners = winningNames(p, b);
   const awards = [
     ['Bäst i baren', 'hits'],
     ['Kvällens chansning', 'misses'],
@@ -487,7 +490,7 @@ function Receipt({ party: p, b, send, me, confirmed }: GameProps & { confirmed: 
     <>
       <Tavern />
       <h2>
-        {winners.map((t) => t.name).join(' & ')} {winners.length > 1 ? 'delar segern' : 'vinner'}!
+        {winners.join(' & ')} {winners.length > 1 ? 'delar segern' : 'vinner'}!
       </h2>
       <div className="bar-receipt">
         <strong>Kvällens nota</strong>
@@ -612,17 +615,26 @@ function Reveal(props: GameProps) {
   const { b, party, me, send, now, i } = props;
   const tab = usePersonalTab(b, me.id);
   const toast = final(b)
-    ? 'För vinnarna!'
+    ? {
+        title: 'Segerskålen',
+        line: 'Höj glasen och sjung ”' + winningNames(party, b).join(' och ') + '!” som en fotbollsklack.',
+      }
     : kind(b) === 'active'
-      ? 'För ' + who(party, b.teams[i].captain) + '!'
-      : b.teams[i].times
-        ? 'För laget!'
+      ? {
+          title: 'Nachspiel i Oslo',
+          line: who(party, b.teams[i].captain) + ' skålar för laget på norska. Härma dialekten!',
+        }
+      : kind(b) === 'chant'
+        ? {
+            title: 'CSN-skålen',
+            line: who(party, party.leaderId) + ' ropar ”För bidraget!” Alla svarar ”Och för lånet!”',
+          }
         : null;
   const delay = Math.max(0, Math.ceil((b.since + REVEAL_MS - now) / 1000));
   return (
     <>
       {b.teams[i].times ? <RaceResults {...props} /> : <QuestionResult {...props} />}
-      {toast && <TableToast line={toast} tab={tab} />}
+      {toast && <TableToast {...toast} tab={tab} />}
       {final(b) ? (
         <Receipt {...props} confirmed={tab.total} />
       ) : (

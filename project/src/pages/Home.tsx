@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { signInAnonymously } from 'firebase/auth';
 import { motion } from 'framer-motion';
 import { Button } from '../components/ui/Button';
+import { ArenaDialog } from '../components/ui/ArenaDialog';
 import { Input } from '../components/ui/Input';
 import { ArrowRight } from 'lucide-react';
 import { auth, localArena } from '../lib/firebase';
@@ -24,21 +25,32 @@ export function Home() {
   const [name, setName] = useState(localStorage.getItem('playerName') ?? '');
   const [mode, setMode] = useState<GameMode>(params.get('spel') === 'bar' ? 'bar' : params.get('spel') === 'gissa' ? 'derby' : 'classic');
   const [busy, setBusy] = useState(false);
+  const [barEntry, setBarEntry] = useState<{ inviteId?: string | null } | null>(null);
   const [error, setError] = useState(joining && !code ? 'Ogiltig länk. Skriv två siffror.' : '');
   const { createParty, joinParty } = usePartyActions();
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || barEntry) return;
     if (!name.trim()) return setError('Skriv ditt smeknamn.');
     if (joining && !isRoomCode(code)) return setError('Skriv två siffror.');
+    if (!joining && mode === 'bar') return setBarEntry({});
+    void enter();
+  }
+
+  async function enter() {
+    if (busy) return;
+    setBarEntry(null);
     setBusy(true);
     setError('');
     try {
       await auth.authStateReady();
       const user = auth.currentUser ?? (await signInAnonymously(auth)).user;
       const player = { id: user.uid, name: name.trim() };
-      const room = joining ? await joinParty(code, player, inviteId) : await createParty(player, mode);
+      const room = joining
+        ? await joinParty(code, player, barEntry?.inviteId ?? inviteId, !!barEntry)
+        : await createParty(player, mode);
+      if ('confirmBar' in room) return setBarEntry({ inviteId: room.inviteId });
       localStorage.setItem('playerName', player.name);
       navigate('/game/' + room.partyId + (room.inviteId ? '?r=' + encodeURIComponent(room.inviteId) : ''));
     } catch (reason) {
@@ -108,6 +120,17 @@ export function Home() {
           </Button>
           {localArena && <p className="local-arena">LOKAL TESTARENA</p>}
         </form>
+        {barEntry && (
+          <ArenaDialog mode="bar" eyebrow="Kårens finstilta"
+            title="Vågar du ta risken?" onDismiss={() => setBarEntry(null)}>
+            <div className="bar-welcome" aria-hidden="true">
+              <Pixel name="magic"/><Pixel name="bar"/><Pixel name="magic"/>
+            </div>
+            <p className="text-center">Bar mot bar kan orsaka falsksång, långa skåltal och nachspiel med hela kåren i din etta.</p>
+            <Button onClick={enter}>Jag tar risken</Button>
+            <Button variant="secondary" onClick={() => setBarEntry(null)}>Tillbaka</Button>
+          </ArenaDialog>
+        )}
       </section>
     </main>
   );

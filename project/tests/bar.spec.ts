@@ -1,9 +1,9 @@
 import { test, expect, type Page, webkit, devices } from '@playwright/test';
 import { bank } from '../src/bar/bank';
-import { who, howMany, challenges } from '../src/bar/social';
+import { who, howMany, challenges, chants } from '../src/bar/social';
 import { balance, removeSeat } from '../src/bar/teams';
 import { kind, target, source, startBar, play, final, departure, type Act } from '../src/bar/engine';
-import { LIMIT, WINDOW_MS } from '../src/bar/race';
+import { CHANT_MIN, LIMIT, WINDOW_MS } from '../src/bar/race';
 import { readVotes } from '../src/bar/ballots';
 import { token } from '../src/bar/engine';
 import { powers, cards } from '../src/bar/cards';
@@ -19,6 +19,8 @@ test('Bar bank – unique playable questions, prompts, bans and cards', () => {
   }
   expect(new Set([...who, ...howMany]).size).toBe(100);
   expect(new Set(challenges.map((t) => t.word)).size).toBe(50);
+  expect(new Set(chants).size).toBe(8);
+  for (const line of chants) expect(line).toMatch(/^.{1,70} Skål!$/);
   for (const t of challenges) expect(new Set(t.words).size).toBeGreaterThanOrEqual(7);
   expect(powers).toHaveLength(20);
 });
@@ -203,6 +205,7 @@ test('Table challenge uses all times, protects against repeats and missing playe
   readVotes(b, s, [
     { ...vote, phase: 'old' },
     { ...vote, value: 0 },
+    { ...vote, value: CHANT_MIN - 1 },
     { ...vote, value: 1.5 },
     { ...vote, at: b.since + WINDOW_MS },
     { ...vote, value: LIMIT + 1 },
@@ -279,7 +282,21 @@ test('Bar mot bar – four phones, eight rounds, bluff, polls, blindtest, score 
     await p.goto(i ? '/?kod=' + code : '/?spel=bar');
     await p.getByLabel('Ditt smeknamn').fill(['Kim', 'Ida', 'Sam', 'Bo'][i]);
     if (!i) await snap(p, 'home');
-    await btn(p, i ? 'Gå med i rummet' : 'Skapa spelrum').click();
+    const enter = btn(p, i ? 'Gå med i rummet' : 'Skapa spelrum');
+    await enter.click();
+    const intro = p.getByRole('dialog', { name: 'Vågar du ta risken?' });
+    await expect(intro).toBeVisible();
+    if (i < 2) {
+      if (i === 1) {
+        await snap(p, 'sittning');
+        await expect(page.getByText('1 av 30 inne')).toBeVisible();
+      }
+      await btn(p, 'Tillbaka').click();
+      await expect(intro).toHaveCount(0);
+      await expect(p.getByTestId('room-code')).toHaveCount(0);
+      await enter.click();
+    }
+    await btn(p, 'Jag tar risken').click();
     await p.getByTestId('room-code').waitFor();
     if (!i) code = await p.getByTestId('room-code').innerText();
   }
@@ -335,6 +352,11 @@ test('Bar mot bar – four phones, eight rounds, bluff, polls, blindtest, score 
     }
     if (k === 1 || k === 7) {
       await expect(pages[1].locator('.bar-tap')).toBeVisible();
+      if (k === 1) {
+        const chant = await page.locator('.bar-chant').innerText();
+        expect(chants).toContain(chant);
+        for (const p of pages) await expect(p.locator('.bar-chant')).toHaveText(chant);
+      }
       await snap(pages[1], k === 1 ? 'stopwatch' : 'pour');
       await expect(pages[1].locator('.bar-tap')).toBeInViewport({ ratio: 1 });
       await Promise.all(
@@ -345,11 +367,15 @@ test('Bar mot bar – four phones, eight rounds, bluff, polls, blindtest, score 
           await press();
           if (k === 1) {
             await expect(glass).toHaveAccessibleName('Stopp');
+            await expect(glass).toBeDisabled();
             if (p === page) {
               await p.reload();
               await expect(glass).toHaveAccessibleName('Stopp');
+              await expect(glass).toContainText('Stoppa vid ”Skål!”');
+              await expect(p.locator('.bar-chant')).toHaveText(await iphone.locator('.bar-chant').innerText());
               await expect(glass.locator('.bar-stopwatch')).not.toHaveText('0,00 s');
             }
+            await expect(glass).toBeEnabled();
             await press();
           } else {
             await expect(glass).toContainText('?,?? s');
@@ -359,7 +385,9 @@ test('Bar mot bar – four phones, eight rounds, bluff, polls, blindtest, score 
       );
       await expect(page.getByText(/^Alla tider/)).toBeVisible();
       await expect(btn(page, 'Bekräfta · 1 klunk')).toBeVisible();
+      await expect(page.locator('.bar-toast')).toContainText(k === 1 ? 'CSN-skålen' : 'Segerskålen');
       if (k === 1) {
+        await expect(iphone.locator('.bar-toast')).toContainText('Kim ropar');
         await snap(pages[1], 'toast');
         const scores = await page.locator('.bar-scores').innerText();
         await btn(page, 'Bekräfta · 1 klunk').click();
@@ -424,7 +452,11 @@ test('Bar mot bar – four phones, eight rounds, bluff, polls, blindtest, score 
     }
     if (k < 7) {
       await expect(btn(page, 'Nästa runda')).toBeVisible();
-      if (k === 4) await btn(page, 'Bekräfta · 1 klunk').click();
+      if (k === 4) {
+        await expect(page.locator('.bar-toast')).toContainText('Sam skålar');
+        await expect(iphone.locator('.bar-toast')).toContainText('Bo skålar');
+        await btn(page, 'Bekräfta · 1 klunk').click();
+      }
       else await expect(page.locator('.bar-toast')).toHaveCount(0);
       if (k === 3) await snap(page, 'reveal');
       if (k === 2 || k === 6) await expect(page.locator('.bar-own-poll')).toContainText('Sista rundan');
